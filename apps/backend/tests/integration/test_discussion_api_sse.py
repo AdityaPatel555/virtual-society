@@ -1,0 +1,452 @@
+"""Integration tests for FastAPI discussion endpoints, privacy, mentions, and SSE."""
+
+import asyncio
+import json
+import time
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from virtual_society.api.main import create_app
+from virtual_society.cognition.population import AVAILABLE_HANDLES
+from virtual_society.gateway.router import (
+    ModelCallRequest,
+    ModelUnavailableError,
+    ProviderCallResult,
+    ProviderStatusSnapshot,
+    build_local_fallback_notice,
+)
+from virtual_society.orchestration.discussion import DiscussionService
+from virtual_society.persistence.repository import SQLiteSocietyRepository
+
+
+class DeterministicFakeRouter:
+    """Configurable deterministic fake router tracking prompts and simulating failures."""
+
+    def __init__(
+        self,
+        *,
+        fail_with_unavailable: bool = False,
+        delay_seconds: float = 0.0,
+        silent_social_handles: set[str] | None = None,
+    ) -> None:
+        self.fail_with_unavailable = fail_with_unavailable
+        self.delay_seconds = delay_seconds
+        self.silent_social_handles = silent_social_handles or set()
+        self.recorded_requests: list[ModelCallRequest] = []
+
+    async def generate(self, request: ModelCallRequest) -> ProviderCallResult:
+        self.recorded_requests.append(request)
+        if self.delay_seconds > 0:
+            await asyncio.sleep(self.delay_seconds)
+        if self.fail_with_unavailable:
+            raise ModelUnavailableError("Simulated no-model outage")
+
+        if request.task_type == "initial_opinion":
+            text = f"Initial independent view from {request.agent_handle} on this topic."
+        elif request.task_type == "social_turn":
+            if request.agent_handle in self.silent_social_handles:
+                text = json.dumps({"should_respond": False, "reply": ""})
+            else:
+                text = json.dumps(
+                    {
+                        "should_respond": True,
+                        "reply": (
+                            f"Follow-up perspective from {request.agent_handle} building on peers."
+                        ),
+                    }
+                )
+        else:
+            text = json.dumps(
+                {
+                    "should_respond": True,
+                    "reply": f"Direct reply from {request.agent_handle} addressing u/you.",
+                }
+            )
+
+        return ProviderCallResult(
+            text=text,
+            provider="ollama",
+            model="gemma3:4b",
+            latency_ms=4.2,
+            input_tokens=80,
+            output_tokens=20,
+            cost_usd=0.0,
+            fallback_used=True,
+            fallback_notice=build_local_fallback_notice("gemma3:4b"),
+        )
+
+    async def get_status(self) -> ProviderStatusSnapshot:
+        if self.fail_with_unavailable:
+            return ProviderStatusSnapshot(
+                local_available=False,
+                local_models=(),
+                free_cloud_providers=(),
+                active_default_model=None,
+                fallback_active=False,
+                fallback_notice=None,
+                zero_cost_enforced=True,
+            )
+        return ProviderStatusSnapshot(
+            local_available=True,
+            local_models=("gemma3:4b",),
+            free_cloud_providers=(),
+            active_default_model="gemma3:4b",
+            fallback_active=True,
+            fallback_notice=build_local_fallback_notice("gemma3:4b"),
+            zero_cost_enforced=True,
+        )
+
+
+def _wait_for_status(
+    client: TestClient,
+    discussion_id: str,
+    *,
+    viewer_id: str,
+    targets: set[str],
+    timeout_seconds: float = 4.0,
+) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        resp = client.get(
+            f"/api/v1/discussions/{discussion_id}",
+            headers={"X-Viewer-Id": viewer_id},
+        )
+        assert resp.status_code == 200
+        payload = resp.json()
+        if payload["status"] in targets:
+            return payload
+        time.sleep(0.02)
+    raise AssertionError(f"Discussion {discussion_id} did not reach {targets}")
+
+
+def _parse_sse_frames(raw_text: str) -> list[dict[str, str | None]]:
+    frames: list[dict[str, str | None]] = []
+    for block in raw_text.strip().split("\n\n"):
+        if not block.strip() or block.startswith(":"):
+            continue
+        event_name: str | None = None
+        event_id: str | None = None
+        data_lines: list[str] = []
+        for line in block.splitlines():
+            if line.startswith("event: "):
+                event_name = line[len("event: ") :]
+            elif line.startswith("id: "):
+                event_id = line[len("id: ") :]
+            elif line.startswith("data: "):
+                data_lines.append(line[len("data: ") :])
+        if event_name is not None or data_lines:
+            frames.append({"event": event_name, "id": event_id, "data": "\n".join(data_lines)})
+    return frames
+
+
+def test_public_discussion_end_to_end_isolation_sse_and_consolidation() -> None:
+    """Public discussion runs isolated Phase 1, sparse Phase 2, SSE replay, and memory write."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(silent_social_handles={"devon_sophomore"})
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        status_resp = client.get("/api/v1/providers/status")
+        assert status_resp.status_code == 200
+        assert status_resp.json()["zero_cost_enforced"] is True
+        assert status_resp.json()["active_default_model"] == "gemma3:4b"
+
+        create_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "question": "Should cities replace commuter lanes with dedicated bike highways?",
+                "visibility": "public",
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+        disc_id = created["id"]
+        assert created["available_handles"] == list(AVAILABLE_HANDLES)
+        assert created["messages"][0]["phase"] == "question"
+        assert created["messages"][0]["author_handle"] == "you"
+
+        final_doc = _wait_for_status(
+            client,
+            disc_id,
+            viewer_id="alice",
+            targets={"completed"},
+        )
+        assert final_doc["notice"] == build_local_fallback_notice("gemma3:4b")
+        initial_msgs = [m for m in final_doc["messages"] if m["phase"] == "initial"]
+        social_msgs = [m for m in final_doc["messages"] if m["phase"] == "social"]
+        assert 3 <= len(initial_msgs) <= 6
+        assert len(social_msgs) >= 1
+
+        # Verify Phase 1 isolation: NO Phase 1 prompt ever mentions another Phase 1 message!
+        phase1_requests = [
+            req for req in fake_router.recorded_requests if req.task_type == "initial_opinion"
+        ]
+        assert len(phase1_requests) == len(initial_msgs)
+        for req in phase1_requests:
+            prompt_blob = "\n".join(m.content for m in req.messages)
+            assert "Initial independent view from" not in prompt_blob
+
+        # Verify SSE replay returns persisted events cleanly & supports Last-Event-ID.
+        stream_all = client.get(
+            f"/api/v1/discussions/{disc_id}/stream",
+            params={"viewer_id": "alice"},
+        )
+        assert stream_all.status_code == 200
+        frames = _parse_sse_frames(stream_all.text)
+        event_types = [f["event"] for f in frames]
+        assert "notice" in event_types
+        assert "message" in event_types
+        assert "completed" in event_types
+        first_id = next(f["id"] for f in frames if f["id"] is not None)
+        assert first_id is not None
+
+        stream_after = client.get(
+            f"/api/v1/discussions/{disc_id}/stream",
+            headers={"X-Viewer-Id": "alice", "Last-Event-ID": first_id},
+        )
+        replayed_frames = _parse_sse_frames(stream_after.text)
+        assert all(int(f["id"]) > int(first_id) for f in replayed_frames if f["id"] is not None)
+
+        # Verify public consolidation persisted episodes, histories, and zero-cost ledger.
+        counts = repo.count_public_cognitive_records()
+        assert counts["episodic_memories"] >= 3
+        assert counts["opinion_history"] >= 3
+        assert counts["social_relationships"] >= 6
+        ledger_rows = repo._conn.execute("SELECT cost_usd FROM model_usage_ledger").fetchall()
+        assert len(ledger_rows) >= 3
+        assert all(float(row["cost_usd"]) == 0.0 for row in ledger_rows)
+
+
+def test_private_discussion_isolation_and_zero_public_memory_leakage() -> None:
+    """Private discussions block unauthorized viewers and never touch public cognitive state."""
+    repo = SQLiteSocietyRepository(":memory:")
+    baseline_counts = repo.count_public_cognitive_records()
+    fake_router = DeterministicFakeRouter()
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        priv_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "question": "My private dilemma: should I leave my job to bootstrap a product?",
+                "visibility": "private",
+            },
+        )
+        assert priv_resp.status_code == 201
+        priv_id = priv_resp.json()["id"]
+
+        pub_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "question": "Should libraries lend hardware tools alongside books?",
+                "visibility": "public",
+            },
+        )
+        assert pub_resp.status_code == 201
+        pub_id = pub_resp.json()["id"]
+
+        _wait_for_status(client, priv_id, viewer_id="alice", targets={"completed"})
+
+        # Bob cannot view Alice's history, cannot access Alice's private discussion or stream.
+        assert client.get("/api/v1/discussions", headers={"X-Viewer-Id": "bob"}).json() == {
+            "items": []
+        }
+        assert (
+            client.get(
+                f"/api/v1/discussions/{priv_id}",
+                headers={"X-Viewer-Id": "bob"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                f"/api/v1/discussions/{priv_id}/stream",
+                params={"viewer_id": "bob"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/discussions/{priv_id}/comments",
+                headers={"X-Viewer-Id": "bob"},
+                json={"content": "hello"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/discussions/{priv_id}/stop",
+                headers={"X-Viewer-Id": "bob"},
+            ).status_code
+            == 403
+        )
+
+        # Bob can read Alice's public discussion directly, but cannot comment or stop it.
+        assert (
+            client.get(
+                f"/api/v1/discussions/{pub_id}",
+                headers={"X-Viewer-Id": "bob"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/discussions/{pub_id}/comments",
+                headers={"X-Viewer-Id": "bob"},
+                json={"content": "Should be forbidden"},
+            ).status_code
+            == 403
+        )
+
+        # Wait for public discussion too, then check a strictly-private DB had zero leakage.
+        _wait_for_status(client, pub_id, viewer_id="alice", targets={"completed"})
+
+    repo_private_only = SQLiteSocietyRepository(":memory:")
+    service_priv = DiscussionService(
+        repository=repo_private_only,
+        model_router=DeterministicFakeRouter(),
+        research_enabled=False,
+    )
+    with TestClient(create_app(discussion_service=service_priv)) as client2:
+        r = client2.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Private test isolation", "visibility": "private"},
+        )
+        _wait_for_status(client2, r.json()["id"], viewer_id="alice", targets={"completed"})
+        assert repo_private_only.count_public_cognitive_records() == baseline_counts
+
+
+def test_human_mention_wakes_inhabitant_and_stop_or_pause_handled_honestly() -> None:
+    """Mentions route to @handle, stop halts cleanly, and missing models pause honestly."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(fail_with_unavailable=True)
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        # 1. No models available -> discussion pauses honestly with zero fake inhabitant comments.
+        resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Is remote work good for junior engineers?", "visibility": "public"},
+        )
+        assert resp.status_code == 201
+        disc_id = resp.json()["id"]
+
+        paused_doc = _wait_for_status(
+            client,
+            disc_id,
+            viewer_id="alice",
+            targets={"paused_no_model"},
+        )
+        assert paused_doc["error"] is not None
+        assert len(paused_doc["messages"]) == 1  # ONLY u/you question; zero fake comments!
+
+        # 2. Recover model and resume -> clears error and completes discussion.
+        fake_router.fail_with_unavailable = False
+        resume_resp = client.post(
+            f"/api/v1/discussions/{disc_id}/resume",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert resume_resp.status_code == 200
+        assert resume_resp.json()["error"] is None
+
+        completed_doc = _wait_for_status(
+            client,
+            disc_id,
+            viewer_id="alice",
+            targets={"completed"},
+        )
+        assert len(completed_doc["messages"]) >= 4
+
+        # 3. Human comment mentioning @tessa_k_ops triggers response from tessa_k_ops.
+        comment_resp = client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={"content": "@tessa_k_ops how does on-call mentoring fit into this?"},
+        )
+        assert comment_resp.status_code == 201
+        assert comment_resp.json()["author_handle"] == "you"
+        assert comment_resp.json()["phase"] == "human"
+
+        after_comment = _wait_for_status(
+            client,
+            disc_id,
+            viewer_id="alice",
+            targets={"completed"},
+        )
+        authors_after = [m["author_handle"] for m in after_comment["messages"]]
+        assert "tessa_k_ops" in authors_after
+
+        # 4. Stop cancels an active run cleanly.
+        fake_router.delay_seconds = 0.25
+        slow_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Slow discussion to stop mid-flight", "visibility": "public"},
+        )
+        slow_id = slow_resp.json()["id"]
+        stop_resp = client.post(
+            f"/api/v1/discussions/{slow_id}/stop",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert stop_resp.status_code == 200
+        assert stop_resp.json() == {"id": slow_id, "status": "stopped"}
+
+
+def test_live_sse_stream_emits_typing_notice_messages_and_completed() -> None:
+    """Connecting to SSE while running delivers live typing, notice, messages, and completed."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(delay_seconds=0.02)
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        create_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Should cities adopt four-day workweeks?", "visibility": "public"},
+        )
+        assert create_resp.status_code == 201
+        disc_id = create_resp.json()["id"]
+
+        with client.stream(
+            "GET",
+            f"/api/v1/discussions/{disc_id}/stream",
+            params={"viewer_id": "alice"},
+        ) as stream_resp:
+            assert stream_resp.status_code == 200
+            raw = "".join(stream_resp.iter_text())
+
+        frames = _parse_sse_frames(raw)
+        events = [f["event"] for f in frames]
+        assert "typing" in events
+        assert "notice" in events
+        assert "message" in events
+        assert "completed" in events
+        typing_payloads = [json.loads(f["data"] or "{}") for f in frames if f["event"] == "typing"]
+        assert any(p.get("is_typing") is True for p in typing_payloads)
+        assert any(p.get("is_typing") is False for p in typing_payloads)

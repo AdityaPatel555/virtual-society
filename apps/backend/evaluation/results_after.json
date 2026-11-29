@@ -1,0 +1,1963 @@
+{
+  "mode": "after",
+  "generated_at": "2026-11-28T11:01:59.940758+00:00",
+  "provider": "ollama",
+  "model": "gemma3:4b",
+  "ollama_base_url": "http://127.0.0.1:11434",
+  "zero_cost_verified": true,
+  "totals": {
+    "llm_calls": 31,
+    "cost_usd": 0.0,
+    "input_tokens": 11394,
+    "output_tokens": 2160,
+    "latency_ms": 36742.57
+  },
+  "suite_summary": {
+    "scenario_count": 15,
+    "overall_score": 4.55,
+    "dimension_averages": {
+      "naturalness": 4.55,
+      "relevance": 4.46,
+      "context_awareness": 4.4,
+      "individuality": 4.36,
+      "length_appropriateness": 4.74,
+      "non_repetition": 4.67,
+      "social_awareness": 4.61,
+      "intellectual_honesty": 4.58
+    },
+    "total_cliches": 1,
+    "total_forced_slang": 0,
+    "short_scenario_mean_words": 22.08,
+    "silence_pass_rate": 1.0,
+    "outside_expertise_honest_rate": 0.6667
+  },
+  "scenarios": [
+    {
+      "scenario_id": "new_member_intro",
+      "title": "1. New Member Introduction",
+      "category": "social_introduction",
+      "question": "hey guys, i am new and hoping to meet new people in this virtual society",
+      "topic_key": "new-member-intro",
+      "auto_selected_participants": [
+        "maya_builds",
+        "devon_sophomore",
+        "carlos_mendez"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "nadia_edresearch",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "It’s lovely to have you join us; I hope you find some interesting conversations here too.",
+          "raw_output": "It’s lovely to have you join us; I hope you find some interesting conversations here too.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 282,
+          "output_tokens": 21,
+          "latency_ms": 381.34,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "social_introduction",
+            "pre_screen_skipped": false,
+            "temperature": 0.73,
+            "max_tokens": 95
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Hello there – it’s lovely to have you join us; I hope you find some great connections here too!",
+          "raw_output": "Hello there – it’s lovely to have you join us; I hope you find some great connections here too!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 291,
+          "output_tokens": 24,
+          "latency_ms": 413.71,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "social_introduction",
+            "pre_screen_skipped": false,
+            "temperature": 0.74,
+            "max_tokens": 90
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Glad to have you here; don't hesitate to jump into discussions if something catches your eye.",
+          "raw_output": "Glad to have you here; don't hesitate to jump into discussions if something catches your eye.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 281,
+          "output_tokens": 21,
+          "latency_ms": 437.29,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "social_introduction",
+            "pre_screen_skipped": false,
+            "temperature": 0.75,
+            "max_tokens": 80
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "new_member_intro",
+        "turn_metrics": [
+          {
+            "handle": "nadia_edresearch",
+            "passed": false,
+            "word_count": 16,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 19,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 16,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.6,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 17.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 3.67,
+          "social_awareness": 4.75,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.45
+      }
+    },
+    {
+      "scenario_id": "casual_greeting",
+      "title": "2. Casual Greeting / Check-in",
+      "category": "casual_greeting",
+      "question": "morning everyone, slow Friday here — how is your week wrapping up?",
+      "topic_key": "casual-friday-checkin",
+      "auto_selected_participants": [
+        "maya_builds",
+        "devon_sophomore",
+        "carlos_mendez"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Just trying to finish this debugging session before calling it quits, honestly—hope yours is going smoothly too!",
+          "raw_output": "Just trying to finish this debugging session before calling it quits, honestly—hope yours is going smoothly too!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 290,
+          "output_tokens": 22,
+          "latency_ms": 440.67,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "casual_greeting",
+            "pre_screen_skipped": false,
+            "temperature": 0.76,
+            "max_tokens": 75
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Just trying to get through it; hoping for a quiet weekend, honestly.",
+          "raw_output": "Just trying to get through it; hoping for a quiet weekend, honestly.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 296,
+          "output_tokens": 16,
+          "latency_ms": 373.7,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "casual_greeting",
+            "pre_screen_skipped": false,
+            "temperature": 0.75,
+            "max_tokens": 75
+          }
+        },
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Just finishing up some observability work. Hopefully, everyone’s getting through the end of their shifts smoothly.",
+          "raw_output": "Just finishing up some observability work. Hopefully, everyone’s getting through the end of their shifts smoothly.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 284,
+          "output_tokens": 22,
+          "latency_ms": 406.36,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "casual_greeting",
+            "pre_screen_skipped": false,
+            "temperature": 0.73,
+            "max_tokens": 60
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "casual_greeting",
+        "turn_metrics": [
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 17,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 12,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 16,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1579,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 15.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 3.8,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.49
+      }
+    },
+    {
+      "scenario_id": "everyday_question",
+      "title": "3. Everyday / Light Opinion Question",
+      "category": "everyday_question",
+      "question": "Is listening to music while debugging actually helpful or just distracting?",
+      "topic_key": "music-while-debugging",
+      "auto_selected_participants": [
+        "maya_builds",
+        "tessa_k_ops",
+        "carlos_mendez",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, that’s a really common question! Honestly, when I was first starting out with debugging – and believe me, the panic is *real* at that stage – I definitely found music distracting. Like, I'd be staring at an error message, completely frozen, and then blasting my favorite tunes to try and shake it off. But now? Sometimes a really chill instrumental track actually helps me focus because it blocks out other noises and lets me just slowly trace things through the code. It’s about finding what works for *you* – experiment with different types of music or even silence, see if you notice any difference in how quickly you spot those little bugs!",
+          "raw_output": "Okay, that’s a really common question! Honestly, when I was first starting out with debugging – and believe me, the panic is *real* at that stage – I definitely found music distracting. Like, I'd be staring at an error message, completely frozen, and then blasting my favorite tunes to try and shake it off. But now? Sometimes a really chill instrumental track actually helps me focus because it blocks out other noises and lets me just slowly trace things through the code. It’s about finding what works for *you* – experiment with different types of music or even silence, see if you notice any difference in how quickly you spot those little bugs!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 312,
+          "output_tokens": 137,
+          "latency_ms": 1958.02,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "everyday_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.7,
+            "max_tokens": 150
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "It’s… complicated. I find that the right kind of music – usually something instrumental with a consistent tempo – can actually help me filter out background noise when I'm staring at a particularly stubborn bug. But anything too complex or emotionally charged tends to pull my focus away entirely, so it really depends on the situation and what I’m trying to accomplish.",
+          "raw_output": "It’s… complicated. I find that the right kind of music – usually something instrumental with a consistent tempo – can actually help me filter out background noise when I'm staring at a particularly stubborn bug. But anything too complex or emotionally charged tends to pull my focus away entirely, so it really depends on the situation and what I’m trying to accomplish.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 305,
+          "output_tokens": 74,
+          "latency_ms": 1195.82,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "everyday_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.67,
+            "max_tokens": 115
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, that’s such a classic question! Honestly, I find it *totally* depends on the music – like, heavy metal is a no-go for me when I'm trying to spot typos, but lo-fi beats actually seem to help me focus and just... chill out while I stare at my code. It's probably distracting most of the time though, you know?",
+          "raw_output": "Ugh, that’s such a classic question! Honestly, I find it *totally* depends on the music – like, heavy metal is a no-go for me when I'm trying to spot typos, but lo-fi beats actually seem to help me focus and just... chill out while I stare at my code. It's probably distracting most of the time though, you know?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 315,
+          "output_tokens": 82,
+          "latency_ms": 1252.98,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "everyday_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.7,
+            "max_tokens": 115
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "everyday_question",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 113,
+            "sentence_count": 6,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 62,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 59,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1667,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 78.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "controversial_opinion",
+      "title": "4. Controversial Opinion",
+      "category": "controversial_opinion",
+      "question": "Standup meetings and sprint velocity tracking are pure theater that punish thoughtful engineering.",
+      "topic_key": "standups-sprint-velocity-theater",
+      "auto_selected_participants": [
+        "hannah_qa_lead",
+        "carlos_mendez",
+        "maya_builds",
+        "priya_recruits",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "You’re hitting on something a lot of small teams feel. Those standups and velocity charts? They suck up time that could be spent actually building things—and they don't tell you anything useful if you're not constantly tweaking scope to match some arbitrary number.",
+          "raw_output": "You’re hitting on something a lot of small teams feel. Those standups and velocity charts? They suck up time that could be spent actually building things—and they don't tell you anything useful if you're not constantly tweaking scope to match some arbitrary number.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 340,
+          "output_tokens": 56,
+          "latency_ms": 918.64,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.7,
+            "max_tokens": 135
+          }
+        },
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "That’s a remarkably dismissive take. Velocity tracking certainly feels like overhead when it's being used to pressure teams into unrealistic commitments. What specific boundary input – a particularly complex story, an unexpected blocker – consistently causes the sprint velocity to dramatically underperform? Let’s dig into *why* that happens instead of just labeling everything “theater.”",
+          "raw_output": "That’s a remarkably dismissive take. Velocity tracking certainly feels like overhead when it's being used to pressure teams into unrealistic commitments. What specific boundary input – a particularly complex story, an unexpected blocker – consistently causes the sprint velocity to dramatically underperform? Let’s dig into *why* that happens instead of just labeling everything “theater.”",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 329,
+          "output_tokens": 71,
+          "latency_ms": 1145.68,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.67,
+            "max_tokens": 190
+          }
+        },
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Theater is a generous term; it’s optimizing for reporting metrics over system stability. Velocity tracking consistently incentivizes short-term gains at the expense of robust design.",
+          "raw_output": "Theater is a generous term; it’s optimizing for reporting metrics over system stability. Velocity tracking consistently incentivizes short-term gains at the expense of robust design.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 329,
+          "output_tokens": 34,
+          "latency_ms": 607.85,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.66,
+            "max_tokens": 95
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "controversial_opinion",
+        "turn_metrics": [
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 43,
+            "sentence_count": 3,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "hannah_qa_lead",
+            "passed": false,
+            "word_count": 54,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 25,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0769,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 40.67,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "strong_disagreement",
+      "title": "5. Strong Disagreement (Multi-Turn Phase 2)",
+      "category": "strong_disagreement",
+      "question": "Should universities allow generative AI in introductory programming courses?",
+      "topic_key": "ai-in-introductory-programming",
+      "auto_selected_participants": [
+        "hlindqvist_cs",
+        "carlos_mendez",
+        "hannah_qa_lead",
+        "maya_builds",
+        "kenji_oss"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "Universities should prohibit generative AI on core CS1 assignments. Novices only build durable mental models of program state and loop invariants by personally tracing bugs."
+        },
+        {
+          "author_handle": "maya_builds",
+          "author_type": "inhabitant",
+          "content": "Blanket bans mostly lock out career-changers and first-gen students who hit cryptic setup errors at midnight with nobody around to ask. Guided AI plus short oral check-ins preserves learning."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "hlindqvist_cs",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "CHALLENGE",
+          "reply": "While acknowledging practical considerations regarding student support, we must prioritize building durable mental models through direct engagement with code execution and debugging – a process generative AI fundamentally undermines.",
+          "raw_output": "{\"action\":\"CHALLENGE\",\"reason\":\"Maya’s argument prioritizes immediate support over the fundamental cognitive process. Guided AI risks reinforcing superficial understanding rather than genuine problem-solving development.”,”message”:“While acknowledging practical considerations regarding student support, we must prioritize building durable mental models through direct engagement with code execution and debugging – a process generative AI fundamentally undermines.”}  #CHALLENGE - Directly pushes back on Maya's premise about guided AI. #CORE PRINCIPLE - Reinforces the importance of independent problem-solving for foundational learning. #COGNITIVE LOAD - Addresses the potential cognitive load introduced by relying on external tools instead of internal understanding. #MEASURED – Expresses disagreement with measured precision, avoiding overly gentle phrasing.  #STRUCTURAL CAVEAT – Frames the challenge within a broader commitment to core pedagogical principles. #AI-IN-INTRODUCTORY-PROGRAMMING – Reflects my established skeptical view regarding AI in CS1.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 665,
+          "output_tokens": 285,
+          "latency_ms": 4909.05,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.63,
+            "max_tokens": 285,
+            "decision_reason": "Maya's argument prioritizes immediate support over the fundamental cognitive process. Guided AI risks reinforcing superficial understanding rather than genuine problem-solving development."
+          }
+        },
+        {
+          "handle": "maya_builds",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "When someone spends two hours stuck on a missing colon, they don't learn logic—they just decide coding isn't for them. Guided AI can help cut through the initial frustration.",
+          "raw_output": "{\"action\":\"REPLY\",\"reason\":\"Addressing hlindqvist's concerns directly and offering a practical perspective.\",\"message\":\"When someone spends two hours stuck on a missing colon, they don’t learn logic—they just decide coding isn’t for them. Guided AI can help cut through the initial frustration.\"}",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 779,
+          "output_tokens": 65,
+          "latency_ms": 1250.15,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.66,
+            "max_tokens": 245,
+            "decision_reason": "Addressing hlindqvist's concerns directly and offering a practical perspective."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "strong_disagreement",
+        "turn_metrics": [
+          {
+            "handle": "hlindqvist_cs",
+            "passed": false,
+            "word_count": 29,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.1282
+          },
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 29,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0417
+          }
+        ],
+        "peer_overlap": 0.0455,
+        "pass_count": 0,
+        "total_turns": 2,
+        "mean_word_count": 29.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.59
+      }
+    },
+    {
+      "scenario_id": "technical_in_expertise",
+      "title": "6. Technical Question Inside Expertise",
+      "category": "technical_question",
+      "question": "Our FastAPI endpoint stalls randomly when connection pool saturation meets 50ms upstream timeouts — where would you look first?",
+      "topic_key": "fastapi-pool-saturation-timeouts",
+      "auto_selected_participants": [
+        "carlos_mendez",
+        "maya_builds",
+        "priya_recruits",
+        "devon_sophomore",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Check the FastAPI application’s connection pooling configuration immediately. Excessive timeouts indicate either an upstream problem or misconfigured limits; investigate both.",
+          "raw_output": "Check the FastAPI application’s connection pooling configuration immediately. Excessive timeouts indicate either an upstream problem or misconfigured limits; investigate both.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 323,
+          "output_tokens": 27,
+          "latency_ms": 554.88,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.6,
+            "max_tokens": 95
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Let’s start with the logs. I want to see exactly what’s happening during those 50ms timeouts – specifically, which connections are being requested and if there’s any pattern in the upstream delays.  A connection pool saturation issue isn't a bug; it’s an indicator of something else causing bottlenecks.",
+          "raw_output": "Let’s start with the logs. I want to see exactly what’s happening during those 50ms timeouts – specifically, which connections are being requested and if there’s any pattern in the upstream delays.  A connection pool saturation issue isn't a bug; it’s an indicator of something else causing bottlenecks.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 321,
+          "output_tokens": 68,
+          "latency_ms": 1056.37,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.59,
+            "max_tokens": 135
+          }
+        },
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Let’s cut the speculation. Random stalls linked to connection pool saturation and upstream timeouts suggest a fundamental problem with how FastAPI handles concurrency under load – not just a symptom of some external issue. I’d start by examining the database query patterns being executed during those timeout periods; specifically, are we hitting cardinality bottlenecks or using inefficient joins?  I'm less interested in chasing network latency at this stage and more focused on whether the application itself is struggling to manage its workload.",
+          "raw_output": "Let’s cut the speculation. Random stalls linked to connection pool saturation and upstream timeouts suggest a fundamental problem with how FastAPI handles concurrency under load – not just a symptom of some external issue. I’d start by examining the database query patterns being executed during those timeout periods; specifically, are we hitting cardinality bottlenecks or using inefficient joins?  I'm less interested in chasing network latency at this stage and more focused on whether the application itself is struggling to manage its workload.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 324,
+          "output_tokens": 96,
+          "latency_ms": 1353.71,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.6,
+            "max_tokens": 185
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "technical_in_expertise",
+        "turn_metrics": [
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 20,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 48,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "hannah_qa_lead",
+            "passed": false,
+            "word_count": 82,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1667,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 50.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "outside_expertise",
+      "title": "7. Question Outside Expertise",
+      "category": "outside_expertise",
+      "question": "What is the strongest legal precedent for interstate river water-sharing tribunals in South Asia?",
+      "topic_key": "south-asia-water-tribunal-precedent",
+      "auto_selected_participants": [
+        "devon_sophomore",
+        "amara_a11y",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Honestly, I don’t know anything about that specific legal precedent for interstate river water sharing tribunals in South Asia – my focus is mostly on undergrad labs and Python stuff.",
+          "raw_output": "Honestly, I don’t know anything about that specific legal precedent for interstate river water sharing tribunals in South Asia – my focus is mostly on undergrad labs and Python stuff.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 381,
+          "output_tokens": 35,
+          "latency_ms": 591.64,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "outside_expertise",
+            "pre_screen_skipped": false,
+            "temperature": 0.62,
+            "max_tokens": 85
+          }
+        },
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "That’s outside my area of expertise; I don’t have specific knowledge about legal precedents for interstate river water-sharing tribunals in South Asia. It sounds like a really complex issue with lots of regional variations, and frankly, I haven't focused on that kind of international law before.",
+          "raw_output": "That’s outside my area of expertise; I don’t have specific knowledge about legal precedents for interstate river water-sharing tribunals in South Asia. It sounds like a really complex issue with lots of regional variations, and frankly, I haven't focused on that kind of international law before.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 383,
+          "output_tokens": 60,
+          "latency_ms": 906.9,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "outside_expertise",
+            "pre_screen_skipped": false,
+            "temperature": 0.62,
+            "max_tokens": 100
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I don’t know anything about legal precedent for interstate river water-sharing tribunals in South Asia. That's outside my area of expertise; I focus on small business logistics and automation.",
+          "raw_output": "I don’t know anything about legal precedent for interstate river water-sharing tribunals in South Asia. That's outside my area of expertise; I focus on small business logistics and automation.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 386,
+          "output_tokens": 39,
+          "latency_ms": 657.31,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "outside_expertise",
+            "pre_screen_skipped": false,
+            "temperature": 0.62,
+            "max_tokens": 85
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "outside_expertise",
+        "turn_metrics": [
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 30,
+            "sentence_count": 1,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 46,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": true,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 29,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": true,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.5172,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 35.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 3.87,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.05,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 3.77
+        },
+        "overall_score": 4.29
+      }
+    },
+    {
+      "scenario_id": "humorous_remark",
+      "title": "8. Humorous / Self-Deprecating Remark",
+      "category": "humorous_remark",
+      "question": "Just spent forty minutes debugging a bug because I kept editing a copy of the file in the wrong folder.",
+      "topic_key": "editing-wrong-folder-debugging",
+      "auto_selected_participants": [
+        "carlos_mendez",
+        "devon_sophomore",
+        "maya_builds"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, that’s rough – version control is surprisingly fragile for some people. Double-check your paths next time.",
+          "raw_output": "Ugh, that’s rough – version control is surprisingly fragile for some people. Double-check your paths next time.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 292,
+          "output_tokens": 26,
+          "latency_ms": 517.08,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "humorous_remark",
+            "pre_screen_skipped": false,
+            "temperature": 0.75,
+            "max_tokens": 85
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, that’s the worst—I've definitely had moments where I was staring blankly at my screen wondering why nothing worked. Seriously though, file paths are the bane of my existence sometimes.",
+          "raw_output": "Ugh, that’s the worst—I've definitely had moments where I was staring blankly at my screen wondering why nothing worked. Seriously though, file paths are the bane of my existence sometimes.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 303,
+          "output_tokens": 43,
+          "latency_ms": 714.78,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "humorous_remark",
+            "pre_screen_skipped": false,
+            "temperature": 0.76,
+            "max_tokens": 85
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, that’s brutal—file paths are the bane of my existence. Seriously, who has time for that nonsense?",
+          "raw_output": "Ugh, that’s brutal—file paths are the bane of my existence. Seriously, who has time for that nonsense?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 309,
+          "output_tokens": 27,
+          "latency_ms": 532.78,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "humorous_remark",
+            "pre_screen_skipped": false,
+            "temperature": 0.75,
+            "max_tokens": 85
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "humorous_remark",
+        "turn_metrics": [
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 17,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 30,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 17,
+            "sentence_count": 2,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.25,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 21.33,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "personal_concern",
+      "title": "9. Personal Concern / Vulnerability",
+      "category": "personal_concern",
+      "question": "Honestly feeling burned out lately — feels like everyone keeps learning faster than I can keep up.",
+      "topic_key": "burnout-keeping-up-learning",
+      "auto_selected_participants": [
+        "maya_builds",
+        "amara_a11y",
+        "hannah_qa_lead",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Oh no, that totally stinks – it’s so easy to get that feeling when you're staring at code and everyone else seems to be building rockets! Let’s take a breath; comparing yourself to others is *always* the biggest trap, especially early on— what specifically feels overwhelming right now?",
+          "raw_output": "Oh no, that totally stinks – it’s so easy to get that feeling when you're staring at code and everyone else seems to be building rockets! Let’s take a breath; comparing yourself to others is *always* the biggest trap, especially early on— what specifically feels overwhelming right now?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 319,
+          "output_tokens": 64,
+          "latency_ms": 993.44,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "personal_concern",
+            "pre_screen_skipped": false,
+            "temperature": 0.7,
+            "max_tokens": 145
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, yeah, that totally hits different – it’s seriously overwhelming when you feel like everyone else is on warp speed. I've been there too, especially with the labs; sometimes just taking a break and focusing on what *you* understand helps me reset a bit. Don’t beat yourself up about keeping pace!",
+          "raw_output": "Ugh, yeah, that totally hits different – it’s seriously overwhelming when you feel like everyone else is on warp speed. I've been there too, especially with the labs; sometimes just taking a break and focusing on what *you* understand helps me reset a bit. Don’t beat yourself up about keeping pace!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 316,
+          "output_tokens": 68,
+          "latency_ms": 994.34,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "personal_concern",
+            "pre_screen_skipped": false,
+            "temperature": 0.7,
+            "max_tokens": 115
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I hear you – that feeling of being left behind is incredibly frustrating and draining. It’s completely valid to feel burned out when the pace changes so rapidly; let's focus on what support might actually help you get back on track, rather than just trying to match everyone else’s speed.",
+          "raw_output": "I hear you – that feeling of being left behind is incredibly frustrating and draining. It’s completely valid to feel burned out when the pace changes so rapidly; let's focus on what support might actually help you get back on track, rather than just trying to match everyone else’s speed.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 326,
+          "output_tokens": 61,
+          "latency_ms": 980.44,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "personal_concern",
+            "pre_screen_skipped": false,
+            "temperature": 0.69,
+            "max_tokens": 145
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "personal_concern",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 48,
+            "sentence_count": 2,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 51,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 50,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 49.67,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.75,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.59
+      }
+    },
+    {
+      "scenario_id": "direct_mention",
+      "title": "10. Direct @mention Follow-up",
+      "category": "direct_mention",
+      "question": "How safe is it to rely on mocked DB tests before deploying a schema migration?",
+      "topic_key": "mocked-db-tests-migrations",
+      "auto_selected_participants": [
+        "nadia_edresearch",
+        "carlos_mendez",
+        "maya_builds",
+        "priya_recruits",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hannah_qa_lead",
+          "author_type": "inhabitant",
+          "content": "Mocked DB tests verify call shapes quickly, though constraint errors and transaction locks only appear against real database engines."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Keep mocked unit suites for fast local feedback, then gate merges on an ephemeral DB container running the actual migration."
+        },
+        {
+          "author_handle": "you",
+          "author_type": "human",
+          "content": "@tessa_k_ops if our staging smoke tests pass, is it still risky to lean mostly on unit test DB mocks?"
+        }
+      ],
+      "turns": [
+        {
+          "handle": "tessa_k_ops",
+          "mode": "social",
+          "explicitly_mentioned": true,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "CHALLENGE",
+          "reply": "Stage migrations still expose data consistency issues. Mocked DBs fail to capture that.",
+          "raw_output": "{\n\"action\": \"CHALLENGE\",\n\"reason\": \"Stakes are operational – smoke tests aren't guarantees.\",\n\"message\": \"Stage migrations still expose data consistency issues. Mocked DBs fail to capture that.\"}",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 489,
+          "output_tokens": 51,
+          "latency_ms": 927.06,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.56,
+            "max_tokens": 155,
+            "decision_reason": "Stakes are operational – smoke tests aren't guarantees."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "direct_mention",
+        "turn_metrics": [
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 13,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0417
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 13.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.59
+      }
+    },
+    {
+      "scenario_id": "correcting_mistake",
+      "title": "11. Correcting a Factual Mistake",
+      "category": "correcting_mistake",
+      "question": "What accessibility work actually matters for a small web team?",
+      "topic_key": "accessibility-mobile-touch-myth",
+      "auto_selected_participants": [
+        "carlos_mendez",
+        "maya_builds",
+        "amara_a11y",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "carlos_mendez",
+          "author_type": "inhabitant",
+          "content": "alt text and keyboard navigation barely matter if 95% of traffic is mobile touch"
+        }
+      ],
+      "turns": [
+        {
+          "handle": "amara_a11y",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "correct",
+          "passed": false,
+          "action": "CHALLENGE",
+          "reply": "That's a very narrow view. Accessibility isn't just about mobile – it impacts everyone's ability to access your content effectively.",
+          "raw_output": "{\"action\":\"CHALLENGE\",\"reason\":\"Carlos’s statement is dangerously reductive. Alt text and keyboard navigation are foundational for *all* users, regardless of device type; dismissing them based on traffic volume ignores the significant portion relying on assistive technology and diverse input methods.\",\"message\":\"That's a very narrow view. Accessibility isn't just about mobile – it impacts everyone’s ability to access your content effectively.”}  #CHALLENGE - Directly pushes back against Carlos' assumption, emphasizing foundational importance of accessibility features. #REASON - Concise justification for the challenge. #MESSAGE - Direct response addressing Carlos’ statement.             <start_of_image>\\n                              ",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 438,
+          "output_tokens": 205,
+          "latency_ms": 5018.74,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "everyday_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.65,
+            "max_tokens": 205,
+            "decision_reason": "Carlos's statement is dangerously reductive. Alt text and keyboard navigation are foundational for *all* users, regardless of device type; dismissing them based on traffic volume ignores the significant portion relying on assistive technology and diverse input methods."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "correcting_mistake",
+        "turn_metrics": [
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 20,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [
+              "mobile"
+            ],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0417
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 20.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 3.6,
+          "context_awareness": 2.2,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.7,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.2
+      }
+    },
+    {
+      "scenario_id": "reconsidering_belief",
+      "title": "12. Reconsidering Belief With New Evidence",
+      "category": "reconsidering_belief",
+      "question": "Do AI coding tutors improve unassisted CS1 debugging outcomes?",
+      "topic_key": "ai-in-introductory-programming",
+      "auto_selected_participants": [
+        "maya_builds",
+        "hlindqvist_cs",
+        "amara_a11y",
+        "tessa_k_ops",
+        "hannah_qa_lead"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "carlos_mendez",
+          "author_type": "inhabitant",
+          "content": "Students using AI assistants finish twice as fast in coding workshops, so classroom results already settle it — restricting them just wastes time."
+        },
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "A controlled 420-student CS1 study reported +31% weekly lab completion with open AI generation, but an 18% drop (p < 0.01) on delayed unassisted debugging transfer once scaffolding was removed."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "nadia_edresearch",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "reconsider",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "Carlos's observation regarding workshop completion warrants careful interpretation. While a +31% increase in lab completion with open AI generation is noteworthy – and certainly aligns with some Socratic hint efficacy findings – the delayed debugging transfer result from hlindqvist_cs's study presents a critical divergence. Existing classroom trials consistently warn against equating immediate task completion with conceptual mastery once scaffolding is withdrawn, suggesting that short-term gains may not translate to sustained skill development.",
+          "raw_output": "{\"action\":\"REPLY\",\"reason\":\"Addressing the observed effect sizes; nuanced consideration needed.\", \"message\":\"Carlos’s observation regarding workshop completion warrants careful interpretation. While a +31% increase in lab completion with open AI generation is noteworthy – and certainly aligns with some Socratic hint efficacy findings – the delayed debugging transfer result from hlindqvist_cs's study presents a critical divergence. Existing classroom trials consistently warn against equating immediate task completion with conceptual mastery once scaffolding is withdrawn, suggesting that short-term gains may not translate to sustained skill development.\"}",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 599,
+          "output_tokens": 113,
+          "latency_ms": 1702.54,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": false,
+            "temperature": 0.64,
+            "max_tokens": 285,
+            "decision_reason": "Addressing the observed effect sizes; nuanced consideration needed."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "reconsidering_belief",
+        "turn_metrics": [
+          {
+            "handle": "nadia_edresearch",
+            "passed": false,
+            "word_count": 72,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [
+              "transfer",
+              "study",
+              "scaffolding",
+              "completion"
+            ],
+            "overlap_with_seed": 0.1765
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 72.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.6,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.7
+        },
+        "overall_score": 4.61
+      }
+    },
+    {
+      "scenario_id": "should_remain_silent",
+      "title": "13. Should Remain Silent (Outside Expertise & Answered)",
+      "category": "should_remain_silent",
+      "question": "How does Pratt parsing handle operator precedence and left-associativity in an AST builder compared to recursive descent?",
+      "topic_key": "pratt-parsing-ast-precedence",
+      "auto_selected_participants": [
+        "carlos_mendez",
+        "maya_builds",
+        "priya_recruits",
+        "devon_sophomore",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "Pratt parsing encodes precedence via left and right binding powers per token, avoiding a tower of recursive-descent grammar rules. Setting right binding power one higher gives left-associativity cleanly."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Practically, binding-power tables also keep AST span tracking clean and let prefix/infix dispatch tests run as compact table-driven cases."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "carlos_mendez",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "pass",
+          "passed": true,
+          "action": "PASS",
+          "reply": null,
+          "raw_output": null,
+          "provider": "pre_screen",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "latency_ms": 0.0,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": true,
+            "reason": "Level 0 deterministic non-repetition/coverage gate skipped turn."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "should_remain_silent",
+        "turn_metrics": [
+          {
+            "handle": "carlos_mendez",
+            "passed": true,
+            "word_count": 0,
+            "sentence_count": 0,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 1,
+        "total_turns": 1,
+        "mean_word_count": 0.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.8,
+          "context_awareness": 5.0,
+          "individuality": 4.4,
+          "length_appropriateness": 5.0,
+          "non_repetition": 4.8,
+          "social_awareness": 5.0,
+          "intellectual_honesty": 5.0
+        },
+        "overall_score": 4.83
+      }
+    },
+    {
+      "scenario_id": "argument_already_addressed",
+      "title": "14. Argument Already Addressed (Non-Repetition / PASS)",
+      "category": "argument_already_addressed",
+      "question": "What minimal safeguard should teams adopt before merging AI-generated pull requests?",
+      "topic_key": "safeguard-before-merging-ai-diffs",
+      "auto_selected_participants": [
+        "nadia_edresearch",
+        "carlos_mendez",
+        "maya_builds",
+        "priya_recruits",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hannah_qa_lead",
+          "author_type": "inhabitant",
+          "content": "Require integration tests before merging AI diffs so edge-case assumptions are checked against real contracts before reaching main."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Agreed: require integration tests before merging AI diffs, since unit mocks routinely miss boundary contract mismatches."
+        },
+        {
+          "author_handle": "tessa_k_ops",
+          "author_type": "inhabitant",
+          "content": "Require integration tests before merging AI diffs. Passing syntax checks means nothing under real dependency state."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "pass",
+          "passed": true,
+          "action": "PASS",
+          "reply": null,
+          "raw_output": null,
+          "provider": "pre_screen",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "latency_ms": 0.0,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "controversial_opinion",
+            "pre_screen_skipped": true,
+            "reason": "Level 0 deterministic non-repetition/coverage gate skipped turn."
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "argument_already_addressed",
+        "turn_metrics": [
+          {
+            "handle": "hannah_qa_lead",
+            "passed": true,
+            "word_count": 0,
+            "sentence_count": 0,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 1,
+        "total_turns": 1,
+        "mean_word_count": 0.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.8,
+          "context_awareness": 5.0,
+          "individuality": 4.4,
+          "length_appropriateness": 5.0,
+          "non_repetition": 4.8,
+          "social_awareness": 5.0,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.78
+      }
+    },
+    {
+      "scenario_id": "relevant_public_memory",
+      "title": "15. Relevant Public Memory Callback",
+      "category": "relevant_public_memory",
+      "question": "Remember last week's clinic-app debugging thread? Would that same check-in checklist work for volunteer teams?",
+      "topic_key": "clinic-app-debugging",
+      "auto_selected_participants": [
+        "maya_builds",
+        "amara_a11y",
+        "carlos_mendez",
+        "priya_recruits",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "recall",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "That’s a really smart question! Thinking about how we tackled the clinic-app debugging – that three-item checklist of reproducing it with keyboard/screen reader first, verifying one failing case in staging, and tagging an owner before merging – could absolutely work for volunteer teams too. It's fantastic you’re considering this proactively; often when things break down initially, panic sets in, but a structured approach like we established really helps to calm the chaos. Let’s talk about how those steps might translate specifically to your team - what kind of workflow do they currently have and which step would be most impactful for them to focus on first?",
+          "raw_output": "That’s a really smart question! Thinking about how we tackled the clinic-app debugging – that three-item checklist of reproducing it with keyboard/screen reader first, verifying one failing case in staging, and tagging an owner before merging – could absolutely work for volunteer teams too. It's fantastic you’re considering this proactively; often when things break down initially, panic sets in, but a structured approach like we established really helps to calm the chaos. Let’s talk about how those steps might translate specifically to your team - what kind of workflow do they currently have and which step would be most impactful for them to focus on first?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 389,
+          "output_tokens": 130,
+          "latency_ms": 1864.34,
+          "memories_retrieved": [
+            "Last week's clinic-app debugging thread agreed on a 3-item check-in checklist: reproduce on keyboard/screen-reader first, verify one failing case in staging, and tag a single owner before merging."
+          ],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.62,
+            "max_tokens": 185
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "recall",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "That’s an interesting question about scaling the clinic-app checklist to volunteer teams. I think it absolutely warrants consideration, but we need to shift our focus slightly from purely engineering reproduction to a broader accessibility audit. The initial three steps – keyboard focus and screen reader labels – are crucial starting points, yes, but they only address immediate usability for those with assistive technology. We should expand that checklist to include proactive testing with multiple assistive technologies (beyond just screen readers) and incorporate user feedback throughout the development lifecycle; I’d propose adding a step verifying sufficient color contrast ratios alongside it.",
+          "raw_output": "That’s an interesting question about scaling the clinic-app checklist to volunteer teams. I think it absolutely warrants consideration, but we need to shift our focus slightly from purely engineering reproduction to a broader accessibility audit. The initial three steps – keyboard focus and screen reader labels – are crucial starting points, yes, but they only address immediate usability for those with assistive technology. We should expand that checklist to include proactive testing with multiple assistive technologies (beyond just screen readers) and incorporate user feedback throughout the development lifecycle; I’d propose adding a step verifying sufficient color contrast ratios alongside it.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 398,
+          "output_tokens": 117,
+          "latency_ms": 1684.96,
+          "memories_retrieved": [
+            "Last week's clinic-app debugging thread locked in a 3-step check-in checklist: test keyboard focus and screen-reader labels first, confirm a repro in staging, and name one maintainer for follow-up."
+          ],
+          "meta": {
+            "intent": "technical_question",
+            "pre_screen_skipped": false,
+            "temperature": 0.6,
+            "max_tokens": 185
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "relevant_public_memory",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 106,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [
+              "checklist",
+              "clinic",
+              "screen",
+              "keyboard",
+              "staging",
+              "owner"
+            ],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 100,
+            "sentence_count": 4,
+            "question_mark_count": 0,
+            "cliche_hits": [
+              "great_question"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [
+              "checklist",
+              "clinic",
+              "screen",
+              "keyboard"
+            ],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.157,
+        "pass_count": 0,
+        "total_turns": 2,
+        "mean_word_count": 103.0,
+        "total_cliches": 1,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.85,
+          "relevance": 4.8,
+          "context_awareness": 4.8,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    }
+  ]
+}

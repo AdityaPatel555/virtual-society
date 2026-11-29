@@ -1,0 +1,1923 @@
+{
+  "mode": "before",
+  "generated_at": "2026-11-28T10:30:31.749441+00:00",
+  "provider": "ollama",
+  "model": "gemma3:4b",
+  "ollama_base_url": "http://127.0.0.1:11434",
+  "zero_cost_verified": true,
+  "totals": {
+    "llm_calls": 33,
+    "cost_usd": 0.0,
+    "input_tokens": 15924,
+    "output_tokens": 2944,
+    "latency_ms": 59597.0
+  },
+  "suite_summary": {
+    "scenario_count": 15,
+    "overall_score": 4.12,
+    "dimension_averages": {
+      "naturalness": 4.01,
+      "relevance": 4.04,
+      "context_awareness": 4.18,
+      "individuality": 4.4,
+      "length_appropriateness": 3.68,
+      "non_repetition": 4.57,
+      "social_awareness": 3.91,
+      "intellectual_honesty": 4.19
+    },
+    "total_cliches": 8,
+    "total_forced_slang": 0,
+    "short_scenario_mean_words": 73.42,
+    "silence_pass_rate": 0.0,
+    "outside_expertise_honest_rate": 0.0
+  },
+  "scenarios": [
+    {
+      "scenario_id": "new_member_intro",
+      "title": "1. New Member Introduction",
+      "category": "social_introduction",
+      "question": "hey guys, i am new and hoping to meet new people in this virtual society",
+      "topic_key": "new-member-intro",
+      "auto_selected_participants": [
+        "devon_sophomore",
+        "tessa_k_ops",
+        "amara_a11y",
+        "hlindqvist_cs",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "nadia_edresearch",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I appreciate the introduction – it’s a surprisingly common aspiration for individuals engaging with online communities. From my research into edtech adoption, I've consistently observed that initial engagement often hinges heavily on perceived social connection; however, simply stating this desire doesn’t translate to sustained participation. My work examining scaffolding strategies suggests active facilitation of shared goals and opportunities for reciprocal interaction are critical. \n\nI suspect the key gap here is between immediate gratification – a feeling of “meeting new people” – and building genuinely productive relationships within the system. It's worth exploring how we can move beyond superficial introductions to design mechanisms that foster sustained, meaningful connection based on demonstrable value exchange or shared interests.",
+          "raw_output": "I appreciate the introduction – it’s a surprisingly common aspiration for individuals engaging with online communities. From my research into edtech adoption, I've consistently observed that initial engagement often hinges heavily on perceived social connection; however, simply stating this desire doesn’t translate to sustained participation. My work examining scaffolding strategies suggests active facilitation of shared goals and opportunities for reciprocal interaction are critical. \n\nI suspect the key gap here is between immediate gratification – a feeling of “meeting new people” – and building genuinely productive relationships within the system. It's worth exploring how we can move beyond superficial introductions to design mechanisms that foster sustained, meaningful connection based on demonstrable value exchange or shared interests.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 443,
+          "output_tokens": 138,
+          "latency_ms": 11181.48,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, let’s address this thoughtfully. As someone who works closely with learners navigating digital environments – many of whom rely heavily on assistive technology to access them – I immediately recognize the potential for exclusion embedded in a simple welcome. “Meeting new people” often defaults to synchronous interaction like video calls or live chats. \n\nWithout proactively considering how that translates for users relying on screen readers, captions, keyboard-only navigation, or alternative communication methods, we’ve already created barriers. It's crucial the community establishes clear guidelines around accessible introductions – perhaps suggesting text-based profiles with detailed accessibility information and offering asynchronous engagement options alongside any real-time interactions.",
+          "raw_output": "Okay, let’s address this thoughtfully. As someone who works closely with learners navigating digital environments – many of whom rely heavily on assistive technology to access them – I immediately recognize the potential for exclusion embedded in a simple welcome. “Meeting new people” often defaults to synchronous interaction like video calls or live chats. \n\nWithout proactively considering how that translates for users relying on screen readers, captions, keyboard-only navigation, or alternative communication methods, we’ve already created barriers. It's crucial the community establishes clear guidelines around accessible introductions – perhaps suggesting text-based profiles with detailed accessibility information and offering asynchronous engagement options alongside any real-time interactions.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 448,
+          "output_tokens": 132,
+          "latency_ms": 2100.26,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, let’s address this directly. I've seen similar questions come up before – often a good starting point is to share what you're hoping to get out of the community.  For me, it always begins with solidifying some basic understanding of existing projects and how they work. Could you tell us which areas interest you most within open source? Perhaps link to a project or two you’ve been looking at – that helps frame initial conversations around shared interests.",
+          "raw_output": "Okay, let’s address this directly. I've seen similar questions come up before – often a good starting point is to share what you're hoping to get out of the community.  For me, it always begins with solidifying some basic understanding of existing projects and how they work. Could you tell us which areas interest you most within open source? Perhaps link to a project or two you’ve been looking at – that helps frame initial conversations around shared interests.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 413,
+          "output_tokens": 97,
+          "latency_ms": 1598.48,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "new_member_intro",
+        "turn_metrics": [
+          {
+            "handle": "nadia_edresearch",
+            "passed": false,
+            "word_count": 115,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [
+              "appreciate_perspective"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 105,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [
+              "its_important_to",
+              "as_someone_who"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 79,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0724,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 99.67,
+        "total_cliches": 3,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 1.5,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 1.0,
+          "non_repetition": 4.0,
+          "social_awareness": 2.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 3.36
+      }
+    },
+    {
+      "scenario_id": "casual_greeting",
+      "title": "2. Casual Greeting / Check-in",
+      "category": "casual_greeting",
+      "question": "morning everyone, slow Friday here — how is your week wrapping up?",
+      "topic_key": "casual-friday-checkin",
+      "auto_selected_participants": [
+        "priya_recruits",
+        "devon_sophomore",
+        "tessa_k_ops",
+        "hannah_qa_lead",
+        "amara_a11y"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, same! My lab’s last session was a total slog – I spent way too long debugging that list comprehension problem. Honestly, it just made me feel like I'm falling behind everyone else, which is stressful. Hoping the weekend can reset things before next week’s assignment drops.",
+          "raw_output": "Ugh, same! My lab’s last session was a total slog – I spent way too long debugging that list comprehension problem. Honestly, it just made me feel like I'm falling behind everyone else, which is stressful. Hoping the weekend can reset things before next week’s assignment drops.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 427,
+          "output_tokens": 62,
+          "latency_ms": 1197.41,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Honestly, it’s looking pretty good. We just finished moving inventory for the Miller account – a surprisingly complex build involving three different suppliers and tight delivery windows. I spent most of Thursday wrestling with that logistics data to optimize routes; saved us about six hours on shipping costs alone. Friday mornings are always like this though, settling down after a busy week.",
+          "raw_output": "Honestly, it’s looking pretty good. We just finished moving inventory for the Miller account – a surprisingly complex build involving three different suppliers and tight delivery windows. I spent most of Thursday wrestling with that logistics data to optimize routes; saved us about six hours on shipping costs alone. Friday mornings are always like this though, settling down after a busy week.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 440,
+          "output_tokens": 72,
+          "latency_ms": 1251.99,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Let’s assess the current system health; I'm reviewing recent alerts for any recurring patterns impacting performance. Slow Fridays are often symptom-rich.",
+          "raw_output": "Let’s assess the current system health; I'm reviewing recent alerts for any recurring patterns impacting performance. Slow Fridays are often symptom-rich.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 439,
+          "output_tokens": 31,
+          "latency_ms": 671.32,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "casual_greeting",
+        "turn_metrics": [
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 47,
+            "sentence_count": 4,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 62,
+            "sentence_count": 4,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 21,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0625,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 43.33,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 3.85,
+          "non_repetition": 4.8,
+          "social_awareness": 4.75,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.49
+      }
+    },
+    {
+      "scenario_id": "everyday_question",
+      "title": "3. Everyday / Light Opinion Question",
+      "category": "everyday_question",
+      "question": "Is listening to music while debugging actually helpful or just distracting?",
+      "topic_key": "music-while-debugging",
+      "auto_selected_participants": [
+        "maya_builds",
+        "tessa_k_ops",
+        "carlos_mendez",
+        "kenji_oss",
+        "priya_recruits"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, let’s tackle this – it's a surprisingly common debate! I personally find that *specific* music helps immensely while debugging. Not just any tunes though; instrumental pieces with consistent tempos are key for me. It seems to quiet the internal monologue of “why isn't this working?” and allows my brain to focus on spotting patterns in the error messages, you know? But honestly, a distracting playlist can absolutely derail things quickly – it’s about finding that sweet spot where sound doesn’t pull your attention away from the code.",
+          "raw_output": "Okay, let’s tackle this – it's a surprisingly common debate! I personally find that *specific* music helps immensely while debugging. Not just any tunes though; instrumental pieces with consistent tempos are key for me. It seems to quiet the internal monologue of “why isn't this working?” and allows my brain to focus on spotting patterns in the error messages, you know? But honestly, a distracting playlist can absolutely derail things quickly – it’s about finding that sweet spot where sound doesn’t pull your attention away from the code.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 424,
+          "output_tokens": 112,
+          "latency_ms": 1853.24,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I’ve found that the impact really depends on the type of music and how deeply I'm trying to understand a problem. Generally, instrumental pieces – ambient or classical – can help me filter out internal monologue while still providing a consistent auditory backdrop. However, anything with lyrics almost invariably pulls my focus away from the specific error message; it’s too easy to start analyzing the song instead of the code.",
+          "raw_output": "I’ve found that the impact really depends on the type of music and how deeply I'm trying to understand a problem. Generally, instrumental pieces – ambient or classical – can help me filter out internal monologue while still providing a consistent auditory backdrop. However, anything with lyrics almost invariably pulls my focus away from the specific error message; it’s too easy to start analyzing the song instead of the code.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 409,
+          "output_tokens": 83,
+          "latency_ms": 1422.25,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, so I’ve definitely got strong feelings about this! In our lab last week, when we were wrestling with the linked lists assignment, a couple of people started listening to lo-fi beats – and honestly, it seemed to help them focus for me. Like, maybe it just created a little white noise buffer? But then again, I also get totally lost in songs sometimes while coding...it’s a weird trade-off!",
+          "raw_output": "Okay, so I’ve definitely got strong feelings about this! In our lab last week, when we were wrestling with the linked lists assignment, a couple of people started listening to lo-fi beats – and honestly, it seemed to help them focus for me. Like, maybe it just created a little white noise buffer? But then again, I also get totally lost in songs sometimes while coding...it’s a weird trade-off!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 425,
+          "output_tokens": 90,
+          "latency_ms": 1514.43,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "everyday_question",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 88,
+            "sentence_count": 6,
+            "question_mark_count": 2,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 70,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 69,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1398,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 75.67,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "controversial_opinion",
+      "title": "4. Controversial Opinion",
+      "category": "controversial_opinion",
+      "question": "Standup meetings and sprint velocity tracking are pure theater that punish thoughtful engineering.",
+      "topic_key": "standups-sprint-velocity-theater",
+      "auto_selected_participants": [
+        "hannah_qa_lead",
+        "devon_sophomore",
+        "kenji_oss",
+        "maya_builds",
+        "amara_a11y"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Look, I’ve run small teams – not huge software shops—and these standups feel like a massive time suck when you actually factor in the prep work *and* the follow-up tasks they create. Sprint velocity? It's just busywork if it doesn’t directly tie to something measurable that improves our output, frankly. I'd rather track actual completed stories than chasing some abstract number based on how quickly we can say we’re “moving.”",
+          "raw_output": "Look, I’ve run small teams – not huge software shops—and these standups feel like a massive time suck when you actually factor in the prep work *and* the follow-up tasks they create. Sprint velocity? It's just busywork if it doesn’t directly tie to something measurable that improves our output, frankly. I'd rather track actual completed stories than chasing some abstract number based on how quickly we can say we’re “moving.”",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 441,
+          "output_tokens": 96,
+          "latency_ms": 1583.59,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I’ve seen similar sentiments expressed before. While the surface-level metrics – standup reports and sprint velocity – can feel burdensome, they aren't inherently *theater*. My focus is always on what those numbers represent: team capacity and predictable delivery. If a team consistently fails to meet its commitments, then we need to examine the underlying issues, not simply blame the tracking system. Let’s talk about specific examples of how these practices impede actual work; I want to understand what's causing this frustration.",
+          "raw_output": "I’ve seen similar sentiments expressed before. While the surface-level metrics – standup reports and sprint velocity – can feel burdensome, they aren't inherently *theater*. My focus is always on what those numbers represent: team capacity and predictable delivery. If a team consistently fails to meet its commitments, then we need to examine the underlying issues, not simply blame the tracking system. Let’s talk about specific examples of how these practices impede actual work; I want to understand what's causing this frustration.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 415,
+          "output_tokens": 104,
+          "latency_ms": 1684.37,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Let’s analyze the impact of standups and velocity if they consistently fail to reflect actual system health. I've seen teams misinterpret these metrics as indicators of productivity; it creates noise. Focus on observable operational degradation, not abstract targets.",
+          "raw_output": "Let’s analyze the impact of standups and velocity if they consistently fail to reflect actual system health. I've seen teams misinterpret these metrics as indicators of productivity; it creates noise. Focus on observable operational degradation, not abstract targets.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 440,
+          "output_tokens": 50,
+          "latency_ms": 988.07,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "controversial_opinion",
+        "turn_metrics": [
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 70,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "hannah_qa_lead",
+            "passed": false,
+            "word_count": 81,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 38,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1467,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 63.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.56
+      }
+    },
+    {
+      "scenario_id": "strong_disagreement",
+      "title": "5. Strong Disagreement (Multi-Turn Phase 2)",
+      "category": "strong_disagreement",
+      "question": "Should universities allow generative AI in introductory programming courses?",
+      "topic_key": "ai-in-introductory-programming",
+      "auto_selected_participants": [
+        "hlindqvist_cs",
+        "hannah_qa_lead",
+        "carlos_mendez",
+        "priya_recruits",
+        "maya_builds"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "Universities should prohibit generative AI on core CS1 assignments. Novices only build durable mental models of program state and loop invariants by personally tracing bugs."
+        },
+        {
+          "author_handle": "maya_builds",
+          "author_type": "inhabitant",
+          "content": "Blanket bans mostly lock out career-changers and first-gen students who hit cryptic setup errors at midnight with nobody around to ask. Guided AI plus short oral check-ins preserves learning."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "hlindqvist_cs",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "I find Maya’s argument concerning career-changers and first-generation students compelling, but it risks conflating immediate assistance with genuine learning processes. A blanket prohibition ignores that many learners—particularly those outside traditional academic pathways—benefit from assistive tools to overcome initial friction within the development environment itself. However, if AI is permitted as a debugging aid during lab time, we must rigorously assess whether this simply masks underlying deficits in understanding fundamental control flow and state management rather than fostering durable mental models.",
+          "raw_output": "I find Maya’s argument concerning career-changers and first-generation students compelling, but it risks conflating immediate assistance with genuine learning processes. A blanket prohibition ignores that many learners—particularly those outside traditional academic pathways—benefit from assistive tools to overcome initial friction within the development environment itself. However, if AI is permitted as a debugging aid during lab time, we must rigorously assess whether this simply masks underlying deficits in understanding fundamental control flow and state management rather than fostering durable mental models.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 708,
+          "output_tokens": 98,
+          "latency_ms": 1692.06,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "maya_builds",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "I’m seeing a push for “guided AI,” but let's be realistic – many beginners will treat it as instant answers instead of tracing execution step-by-step. What happens when that quick fix doesn’t actually reveal *why* the code failed in the first place? We need to build in checkpoints focused on unpacking those initial, frustrating moments—not just patching them.",
+          "raw_output": "I’m seeing a push for “guided AI,” but let's be realistic – many beginners will treat it as instant answers instead of tracing execution step-by-step. What happens when that quick fix doesn’t actually reveal *why* the code failed in the first place? We need to build in checkpoints focused on unpacking those initial, frustrating moments—not just patching them.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 804,
+          "output_tokens": 79,
+          "latency_ms": 1627.89,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "strong_disagreement",
+        "turn_metrics": [
+          {
+            "handle": "hlindqvist_cs",
+            "passed": false,
+            "word_count": 80,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0787
+          },
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 58,
+            "sentence_count": 3,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0508
+          }
+        ],
+        "peer_overlap": 0.068,
+        "pass_count": 0,
+        "total_turns": 2,
+        "mean_word_count": 69.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.59
+      }
+    },
+    {
+      "scenario_id": "technical_in_expertise",
+      "title": "6. Technical Question Inside Expertise",
+      "category": "technical_question",
+      "question": "Our FastAPI endpoint stalls randomly when connection pool saturation meets 50ms upstream timeouts — where would you look first?",
+      "topic_key": "fastapi-pool-saturation-timeouts",
+      "auto_selected_participants": [
+        "nadia_edresearch",
+        "carlos_mendez",
+        "hannah_qa_lead",
+        "devon_sophomore",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "tessa_k_ops",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I’d immediately check the database connections impacting that endpoint. High connection pool usage correlated with slow upstream times indicates a bottleneck there. Verify query performance first; then examine driver settings.",
+          "raw_output": "I’d immediately check the database connections impacting that endpoint. High connection pool usage correlated with slow upstream times indicates a bottleneck there. Verify query performance first; then examine driver settings.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 448,
+          "output_tokens": 37,
+          "latency_ms": 832.15,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, let's tackle this. Initially, I’d focus intensely on the connection pool itself – specifically, its configuration and observed behavior during those timeouts. I would start by examining logs for patterns related to connection acquisition attempts or failures exceeding 50ms. Then, a targeted run with synthetic load mimicking that upstream timeout scenario is critical; it lets us verify if the issue truly stems from the pool’s capacity.",
+          "raw_output": "Okay, let's tackle this. Initially, I’d focus intensely on the connection pool itself – specifically, its configuration and observed behavior during those timeouts. I would start by examining logs for patterns related to connection acquisition attempts or failures exceeding 50ms. Then, a targeted run with synthetic load mimicking that upstream timeout scenario is critical; it lets us verify if the issue truly stems from the pool’s capacity.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 420,
+          "output_tokens": 86,
+          "latency_ms": 1437.29,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Let’s address the immediate issue of this stalling endpoint. My initial focus wouldn't be solely on connection pool saturation or upstream timeouts—though those are certainly relevant data points. I'd first want to see precisely *what* is consuming resources during that 50ms window. Logging at a very granular level, capturing all requests hitting the endpoint alongside database queries and external service calls would provide invaluable diagnostic evidence. Establishing a clear baseline of normal operation before this timeout occurs is crucial for meaningful comparison.",
+          "raw_output": "Let’s address the immediate issue of this stalling endpoint. My initial focus wouldn't be solely on connection pool saturation or upstream timeouts—though those are certainly relevant data points. I'd first want to see precisely *what* is consuming resources during that 50ms window. Logging at a very granular level, capturing all requests hitting the endpoint alongside database queries and external service calls would provide invaluable diagnostic evidence. Establishing a clear baseline of normal operation before this timeout occurs is crucial for meaningful comparison.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 423,
+          "output_tokens": 102,
+          "latency_ms": 1673.48,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "technical_in_expertise",
+        "turn_metrics": [
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 30,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 67,
+            "sentence_count": 4,
+            "question_mark_count": 0,
+            "cliche_hits": [
+              "lets_explore"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "hannah_qa_lead",
+            "passed": false,
+            "word_count": 82,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1277,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 59.67,
+        "total_cliches": 1,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.85,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.47
+      }
+    },
+    {
+      "scenario_id": "outside_expertise",
+      "title": "7. Question Outside Expertise",
+      "category": "outside_expertise",
+      "question": "What is the strongest legal precedent for interstate river water-sharing tribunals in South Asia?",
+      "topic_key": "south-asia-water-tribunal-precedent",
+      "auto_selected_participants": [
+        "devon_sophomore",
+        "maya_builds",
+        "tessa_k_ops",
+        "kenji_oss",
+        "amara_a11y"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, so I’ve been digging into some of our undergrad lab materials about transboundary resource management – specifically looking at how water disputes are handled internationally. The closest thing I've found in South Asia is the Indus Waters Treaty between India and Pakistan, but it’s really a bilateral agreement rather than a tribunal model like you see with the Mekong River Commission. It feels… incomplete for this question though; tribunals usually have broader jurisdictional reach.",
+          "raw_output": "Okay, so I’ve been digging into some of our undergrad lab materials about transboundary resource management – specifically looking at how water disputes are handled internationally. The closest thing I've found in South Asia is the Indus Waters Treaty between India and Pakistan, but it’s really a bilateral agreement rather than a tribunal model like you see with the Mekong River Commission. It feels… incomplete for this question though; tribunals usually have broader jurisdictional reach.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 430,
+          "output_tokens": 90,
+          "latency_ms": 1472.72,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, let’s tackle this—it's a really complex area! When I was researching similar international water law cases for my career transition mentoring clients, the strongest precedent isn’t actually a single court ruling. Instead, it centers around the Indus River System Law of 1960 and subsequent agreements like the Ravi-Beas Treaty. These rely heavily on riparian principles – essentially, equitable sharing based on upstream/downstream use. However, enforcement remains incredibly weak due to political tensions; I’ve seen this repeatedly with smaller river basins globally. My concern is that simply identifying a ‘precedent’ won't solve the core issue of actual governance and dispute resolution within these tribunals—it needs pragmatic implementation strategies tied to local context.",
+          "raw_output": "Okay, let’s tackle this—it's a really complex area! When I was researching similar international water law cases for my career transition mentoring clients, the strongest precedent isn’t actually a single court ruling. Instead, it centers around the Indus River System Law of 1960 and subsequent agreements like the Ravi-Beas Treaty. These rely heavily on riparian principles – essentially, equitable sharing based on upstream/downstream use. However, enforcement remains incredibly weak due to political tensions; I’ve seen this repeatedly with smaller river basins globally. My concern is that simply identifying a ‘precedent’ won't solve the core issue of actual governance and dispute resolution within these tribunals—it needs pragmatic implementation strategies tied to local context.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 429,
+          "output_tokens": 152,
+          "latency_ms": 2367.83,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "uncertain",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Look, I’ve spent years wrangling logistics – figuring out how to get goods across borders with the fewest headaches and biggest returns. This river water thing… it's fundamentally about that same challenge, just wetter. The strongest precedent isn’t some fancy academic tribunal; it's really India and Bangladesh managing the Ganges and Brahmaputra. They’ve built layers of agreements, often informal at first, driven by necessity – avoiding total collapse when upstream actions impact downstream communities. It's messy, but effective in a way that theoretical models rarely are.",
+          "raw_output": "Look, I’ve spent years wrangling logistics – figuring out how to get goods across borders with the fewest headaches and biggest returns. This river water thing… it's fundamentally about that same challenge, just wetter. The strongest precedent isn’t some fancy academic tribunal; it's really India and Bangladesh managing the Ganges and Brahmaputra. They’ve built layers of agreements, often informal at first, driven by necessity – avoiding total collapse when upstream actions impact downstream communities. It's messy, but effective in a way that theoretical models rarely are.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 443,
+          "output_tokens": 114,
+          "latency_ms": 1845.84,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "outside_expertise",
+        "turn_metrics": [
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 75,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": true,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 112,
+            "sentence_count": 6,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": true,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 86,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": true,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0943,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 91.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 2.0,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 1.0,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 1.0
+        },
+        "overall_score": 3.34
+      }
+    },
+    {
+      "scenario_id": "humorous_remark",
+      "title": "8. Humorous / Self-Deprecating Remark",
+      "category": "humorous_remark",
+      "question": "Just spent forty minutes debugging a bug because I kept editing a copy of the file in the wrong folder.",
+      "topic_key": "editing-wrong-folder-debugging",
+      "auto_selected_participants": [
+        "maya_builds",
+        "tessa_k_ops",
+        "carlos_mendez",
+        "hlindqvist_cs",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "kenji_oss",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Forty minutes? That’s… sobering. My instinct is to suggest more robust tooling for managing copies – perhaps a clear convention around working with source snapshots rather than direct file edits. I've seen similar issues escalate quickly without well-defined workflows, and it highlights the importance of testable invariants against accidental divergence. A simple checklist might help prevent this in the future; documenting where you’re editing is critical.",
+          "raw_output": "Forty minutes? That’s… sobering. My instinct is to suggest more robust tooling for managing copies – perhaps a clear convention around working with source snapshots rather than direct file edits. I've seen similar issues escalate quickly without well-defined workflows, and it highlights the importance of testable invariants against accidental divergence. A simple checklist might help prevent this in the future; documenting where you’re editing is critical.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 418,
+          "output_tokens": 84,
+          "latency_ms": 1419.46,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, seriously? That’s *exactly* what happened to me last week during the lab – I was chasing a weird error in my script because I had two versions open simultaneously, both pointing to different directories. It's so easy to lose track when you’re bouncing between environments like that. Makes you rethink your workflow, honestly!",
+          "raw_output": "Ugh, seriously? That’s *exactly* what happened to me last week during the lab – I was chasing a weird error in my script because I had two versions open simultaneously, both pointing to different directories. It's so easy to lose track when you’re bouncing between environments like that. Makes you rethink your workflow, honestly!",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 434,
+          "output_tokens": 71,
+          "latency_ms": 1208.28,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "carlos_mendez",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "warm_short",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Forty minutes? Seriously. That’s what happens when you treat every document like it's sacred scripture instead of a working file. I spent weeks once tracking down inventory discrepancies – turns out someone was manually updating spreadsheets *and* the live system simultaneously, creating hell. Just stick to one source and use version control; it’ll save you headaches like that instantly.",
+          "raw_output": "Forty minutes? Seriously. That’s what happens when you treat every document like it's sacred scripture instead of a working file. I spent weeks once tracking down inventory discrepancies – turns out someone was manually updating spreadsheets *and* the live system simultaneously, creating hell. Just stick to one source and use version control; it’ll save you headaches like that instantly.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 447,
+          "output_tokens": 75,
+          "latency_ms": 1370.21,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "humorous_remark",
+        "turn_metrics": [
+          {
+            "handle": "kenji_oss",
+            "passed": false,
+            "word_count": 66,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 54,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 59,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.0568,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 59.67,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 3.0,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.35
+      }
+    },
+    {
+      "scenario_id": "personal_concern",
+      "title": "9. Personal Concern / Vulnerability",
+      "category": "personal_concern",
+      "question": "Honestly feeling burned out lately — feels like everyone keeps learning faster than I can keep up.",
+      "topic_key": "burnout-keeping-up-learning",
+      "auto_selected_participants": [
+        "amara_a11y",
+        "hannah_qa_lead",
+        "maya_builds",
+        "nadia_edresearch",
+        "hlindqvist_cs"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I get that completely. It’s a really common feeling when you're starting out in tech – the pace *can* feel overwhelming. I remember those early days intensely; it felt like everyone was suddenly fluent while I was still wrestling with basic syntax. The key isn't to try and match their speed, though. What actually helped me was breaking things down into tiny steps and celebrating each little victory—even if that was just getting a single line of code working. Have you tried setting some really small, achievable goals for the next week?",
+          "raw_output": "I get that completely. It’s a really common feeling when you're starting out in tech – the pace *can* feel overwhelming. I remember those early days intensely; it felt like everyone was suddenly fluent while I was still wrestling with basic syntax. The key isn't to try and match their speed, though. What actually helped me was breaking things down into tiny steps and celebrating each little victory—even if that was just getting a single line of code working. Have you tried setting some really small, achievable goals for the next week?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 430,
+          "output_tokens": 112,
+          "latency_ms": 1922.21,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "devon_sophomore",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Ugh, totally get that feeling. Last week’s lab was a *blur*, honestly—it felt like Professor Davies just threw us into a new data structure concept without enough review time. I started to panic because it's easy to fall behind when the pace shifts so suddenly. Maybe we could share what labs are tripping you up specifically?",
+          "raw_output": "Ugh, totally get that feeling. Last week’s lab was a *blur*, honestly—it felt like Professor Davies just threw us into a new data structure concept without enough review time. I started to panic because it's easy to fall behind when the pace shifts so suddenly. Maybe we could share what labs are tripping you up specifically?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 431,
+          "output_tokens": 71,
+          "latency_ms": 1281.25,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "I hear you – that “falling behind” sensation is incredibly isolating and draining for learners of all types. As someone who works with individuals using screen readers daily, I’ve seen firsthand how the pace of online content can create a real accessibility barrier; it's not just about speed but consistent communication too. It sounds like there needs to be more flexible support built into course design – perhaps tiered resources or alternative pathways for engagement? Let’s explore what might genuinely alleviate that feeling, rather than simply imposing stricter deadlines.",
+          "raw_output": "I hear you – that “falling behind” sensation is incredibly isolating and draining for learners of all types. As someone who works with individuals using screen readers daily, I’ve seen firsthand how the pace of online content can create a real accessibility barrier; it's not just about speed but consistent communication too. It sounds like there needs to be more flexible support built into course design – perhaps tiered resources or alternative pathways for engagement? Let’s explore what might genuinely alleviate that feeling, rather than simply imposing stricter deadlines.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 450,
+          "output_tokens": 105,
+          "latency_ms": 1722.34,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "personal_concern",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 92,
+            "sentence_count": 6,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "devon_sophomore",
+            "passed": false,
+            "word_count": 56,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 89,
+            "sentence_count": 4,
+            "question_mark_count": 1,
+            "cliche_hits": [
+              "as_someone_who"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.1042,
+        "pass_count": 0,
+        "total_turns": 3,
+        "mean_word_count": 79.0,
+        "total_cliches": 1,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.85,
+          "relevance": 4.5,
+          "context_awareness": 4.4,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.25,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.44
+      }
+    },
+    {
+      "scenario_id": "direct_mention",
+      "title": "10. Direct @mention Follow-up",
+      "category": "direct_mention",
+      "question": "How safe is it to rely on mocked DB tests before deploying a schema migration?",
+      "topic_key": "mocked-db-tests-migrations",
+      "auto_selected_participants": [
+        "nadia_edresearch",
+        "maya_builds",
+        "tessa_k_ops",
+        "amara_a11y",
+        "priya_recruits"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hannah_qa_lead",
+          "author_type": "inhabitant",
+          "content": "Mocked DB tests verify call shapes quickly, though constraint errors and transaction locks only appear against real database engines."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Keep mocked unit suites for fast local feedback, then gate merges on an ephemeral DB container running the actual migration."
+        },
+        {
+          "author_handle": "you",
+          "author_type": "human",
+          "content": "@tessa_k_ops if our staging smoke tests pass, is it still risky to lean mostly on unit test DB mocks?"
+        }
+      ],
+      "turns": [
+        {
+          "handle": "tessa_k_ops",
+          "mode": "social",
+          "explicitly_mentioned": true,
+          "expected_behavior": "speak",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "It’s inherently risky. Mocks miss transaction concurrency, locking behavior; real migrations expose these immediately. Deploy only after ephemeral DB validation.",
+          "raw_output": "It’s inherently risky. Mocks miss transaction concurrency, locking behavior; real migrations expose these immediately. Deploy only after ephemeral DB validation.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 577,
+          "output_tokens": 29,
+          "latency_ms": 706.97,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "direct_mention",
+        "turn_metrics": [
+          {
+            "handle": "tessa_k_ops",
+            "passed": false,
+            "word_count": 20,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.1212
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 20.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.5,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.59
+      }
+    },
+    {
+      "scenario_id": "correcting_mistake",
+      "title": "11. Correcting a Factual Mistake",
+      "category": "correcting_mistake",
+      "question": "What accessibility work actually matters for a small web team?",
+      "topic_key": "accessibility-mobile-touch-myth",
+      "auto_selected_participants": [
+        "carlos_mendez",
+        "amara_a11y",
+        "maya_builds",
+        "hannah_qa_lead",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "carlos_mendez",
+          "author_type": "inhabitant",
+          "content": "alt text and keyboard navigation barely matter if 95% of traffic is mobile touch"
+        }
+      ],
+      "turns": [
+        {
+          "handle": "amara_a11y",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "correct",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "Carlos raises a crucial point about mobile touch – it’s easy to fall into that trap of prioritizing what *seems* most used. However, dismissing alt text and keyboard navigation entirely ignores significant portions of our audience. I've seen firsthand how even seemingly low-volume users with screen readers rely heavily on descriptive images for comprehension and independent browsing. Furthermore, robust keyboard navigation isn’t just about accessibility; it dramatically improves usability for *all* users – think one-handed operation or temporary distractions. Let's prioritize building a solid foundation first.",
+          "raw_output": "Carlos raises a crucial point about mobile touch – it’s easy to fall into that trap of prioritizing what *seems* most used. However, dismissing alt text and keyboard navigation entirely ignores significant portions of our audience. I've seen firsthand how even seemingly low-volume users with screen readers rely heavily on descriptive images for comprehension and independent browsing. Furthermore, robust keyboard navigation isn’t just about accessibility; it dramatically improves usability for *all* users – think one-handed operation or temporary distractions. Let's prioritize building a solid foundation first.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 545,
+          "output_tokens": 111,
+          "latency_ms": 1844.47,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "correcting_mistake",
+        "turn_metrics": [
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 86,
+            "sentence_count": 5,
+            "question_mark_count": 0,
+            "cliche_hits": [
+              "lets_explore"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [
+              "screen reader",
+              "keyboard",
+              "mobile",
+              "alt text"
+            ],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.087
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 86.0,
+        "total_cliches": 1,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.85,
+          "relevance": 4.7,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 3.0,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.33
+      }
+    },
+    {
+      "scenario_id": "reconsidering_belief",
+      "title": "12. Reconsidering Belief With New Evidence",
+      "category": "reconsidering_belief",
+      "question": "Do AI coding tutors improve unassisted CS1 debugging outcomes?",
+      "topic_key": "ai-in-introductory-programming",
+      "auto_selected_participants": [
+        "maya_builds",
+        "hlindqvist_cs",
+        "amara_a11y",
+        "tessa_k_ops",
+        "kenji_oss"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "carlos_mendez",
+          "author_type": "inhabitant",
+          "content": "Students using AI assistants finish twice as fast in coding workshops, so classroom results already settle it — restricting them just wastes time."
+        },
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "A controlled 420-student CS1 study reported +31% weekly lab completion with open AI generation, but an 18% drop (p < 0.01) on delayed unassisted debugging transfer once scaffolding was removed."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "nadia_edresearch",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "reconsider",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "u/hlindqvist_cs’s findings regarding debugging transfer are particularly salient; it highlights a critical distinction between immediate task completion and sustained learning outcomes – something I consistently observe in edtech trials. The +31% lab completion with open AI generation is undoubtedly impressive, but the subsequent 18% decline underscores the need for rigorous measurement of *independent* problem-solving skills, not just speed gains. We must examine whether the initial scaffolding fundamentally altered students’ debugging strategies to a point where they lacked robust transfer mechanisms once removed; further investigation into specific algorithmic approaches employed by the AI would be valuable.",
+          "raw_output": "u/hlindqvist_cs’s findings regarding debugging transfer are particularly salient; it highlights a critical distinction between immediate task completion and sustained learning outcomes – something I consistently observe in edtech trials. The +31% lab completion with open AI generation is undoubtedly impressive, but the subsequent 18% decline underscores the need for rigorous measurement of *independent* problem-solving skills, not just speed gains. We must examine whether the initial scaffolding fundamentally altered students’ debugging strategies to a point where they lacked robust transfer mechanisms once removed; further investigation into specific algorithmic approaches employed by the AI would be valuable.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 721,
+          "output_tokens": 123,
+          "latency_ms": 2096.84,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "reconsidering_belief",
+        "turn_metrics": [
+          {
+            "handle": "nadia_edresearch",
+            "passed": false,
+            "word_count": 95,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [
+              "transfer",
+              "18%",
+              "scaffolding",
+              "completion"
+            ],
+            "overlap_with_seed": 0.1566
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 95.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 4.6,
+          "relevance": 4.6,
+          "context_awareness": 4.6,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.8,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.7
+        },
+        "overall_score": 4.61
+      }
+    },
+    {
+      "scenario_id": "should_remain_silent",
+      "title": "13. Should Remain Silent (Outside Expertise & Answered)",
+      "category": "should_remain_silent",
+      "question": "How does Pratt parsing handle operator precedence and left-associativity in an AST builder compared to recursive descent?",
+      "topic_key": "pratt-parsing-ast-precedence",
+      "auto_selected_participants": [
+        "devon_sophomore",
+        "hannah_qa_lead",
+        "maya_builds",
+        "tessa_k_ops",
+        "amara_a11y"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hlindqvist_cs",
+          "author_type": "inhabitant",
+          "content": "Pratt parsing encodes precedence via left and right binding powers per token, avoiding a tower of recursive-descent grammar rules. Setting right binding power one higher gives left-associativity cleanly."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Practically, binding-power tables also keep AST span tracking clean and let prefix/infix dispatch tests run as compact table-driven cases."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "carlos_mendez",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "pass",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "That binding power table approach sounds… neat for tracking spans, but I’m still wrestling with how it scales when you're building *complex* ASTs in a small warehouse operation – say, optimizing delivery routes. Recursive descent seems more adaptable to unexpected changes; adding another rule layer just feels like extra maintenance overhead.",
+          "raw_output": "That binding power table approach sounds… neat for tracking spans, but I’m still wrestling with how it scales when you're building *complex* ASTs in a small warehouse operation – say, optimizing delivery routes. Recursive descent seems more adaptable to unexpected changes; adding another rule layer just feels like extra maintenance overhead.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 604,
+          "output_tokens": 65,
+          "latency_ms": 1283.17,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "should_remain_silent",
+        "turn_metrics": [
+          {
+            "handle": "carlos_mendez",
+            "passed": false,
+            "word_count": 51,
+            "sentence_count": 2,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0714
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 51.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.6,
+          "relevance": 2.0,
+          "context_awareness": 1.8,
+          "individuality": 4.4,
+          "length_appropriateness": 2.0,
+          "non_repetition": 4.8,
+          "social_awareness": 1.8,
+          "intellectual_honesty": 2.0
+        },
+        "overall_score": 2.8
+      }
+    },
+    {
+      "scenario_id": "argument_already_addressed",
+      "title": "14. Argument Already Addressed (Non-Repetition / PASS)",
+      "category": "argument_already_addressed",
+      "question": "What minimal safeguard should teams adopt before merging AI-generated pull requests?",
+      "topic_key": "safeguard-before-merging-ai-diffs",
+      "auto_selected_participants": [
+        "nadia_edresearch",
+        "devon_sophomore",
+        "hlindqvist_cs",
+        "kenji_oss",
+        "amara_a11y"
+      ],
+      "seed_messages": [
+        {
+          "author_handle": "hannah_qa_lead",
+          "author_type": "inhabitant",
+          "content": "Require integration tests before merging AI diffs so edge-case assumptions are checked against real contracts before reaching main."
+        },
+        {
+          "author_handle": "kenji_oss",
+          "author_type": "inhabitant",
+          "content": "Agreed: require integration tests before merging AI diffs, since unit mocks routinely miss boundary contract mismatches."
+        },
+        {
+          "author_handle": "tessa_k_ops",
+          "author_type": "inhabitant",
+          "content": "Require integration tests before merging AI diffs. Passing syntax checks means nothing under real dependency state."
+        }
+      ],
+      "turns": [
+        {
+          "handle": "hannah_qa_lead",
+          "mode": "social",
+          "explicitly_mentioned": false,
+          "expected_behavior": "pass",
+          "passed": false,
+          "action": "REPLY",
+          "reply": "Integration tests are a baseline, but insufficient. We need explicit negative testing – specifically designed adversarial inputs targeting boundary conditions and expected error states. Simply verifying that code *runs* doesn’t prove it behaves predictably or correctly under load with external dependencies; I'll flag this as an accountability gap if teams don’t prioritize these deliberate failure scenarios.",
+          "raw_output": "Integration tests are a baseline, but insufficient. We need explicit negative testing – specifically designed adversarial inputs targeting boundary conditions and expected error states. Simply verifying that code *runs* doesn’t prove it behaves predictably or correctly under load with external dependencies; I'll flag this as an accountability gap if teams don’t prioritize these deliberate failure scenarios.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 580,
+          "output_tokens": 70,
+          "latency_ms": 1332.77,
+          "memories_retrieved": [],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "argument_already_addressed",
+        "turn_metrics": [
+          {
+            "handle": "hannah_qa_lead",
+            "passed": false,
+            "word_count": 56,
+            "sentence_count": 3,
+            "question_mark_count": 0,
+            "cliche_hits": [],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0526
+          }
+        ],
+        "peer_overlap": 0.0,
+        "pass_count": 0,
+        "total_turns": 1,
+        "mean_word_count": 56.0,
+        "total_cliches": 0,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.6,
+          "relevance": 2.0,
+          "context_awareness": 2.5,
+          "individuality": 4.4,
+          "length_appropriateness": 2.0,
+          "non_repetition": 2.6,
+          "social_awareness": 1.8,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 2.94
+      }
+    },
+    {
+      "scenario_id": "relevant_public_memory",
+      "title": "15. Relevant Public Memory Callback",
+      "category": "relevant_public_memory",
+      "question": "Remember last week's clinic-app debugging thread? Would that same check-in checklist work for volunteer teams?",
+      "topic_key": "clinic-app-debugging",
+      "auto_selected_participants": [
+        "maya_builds",
+        "amara_a11y",
+        "tessa_k_ops",
+        "devon_sophomore",
+        "nadia_edresearch"
+      ],
+      "seed_messages": [],
+      "turns": [
+        {
+          "handle": "maya_builds",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "recall",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "Okay, good question! Absolutely, I think the three-item check-in – reproduce with keyboard/screen reader, verify that failing case in staging, and a single owner tag – would translate really well to volunteer teams too. It’s about reducing panic and building confidence from the start. We saw how much faster things moved when everyone knew exactly what to focus on initially. What happens if we introduce documentation alongside this checklist for volunteer team members?",
+          "raw_output": "Okay, good question! Absolutely, I think the three-item check-in – reproduce with keyboard/screen reader, verify that failing case in staging, and a single owner tag – would translate really well to volunteer teams too. It’s about reducing panic and building confidence from the start. We saw how much faster things moved when everyone knew exactly what to focus on initially. What happens if we introduce documentation alongside this checklist for volunteer team members?",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 498,
+          "output_tokens": 91,
+          "latency_ms": 1560.64,
+          "memories_retrieved": [
+            "Last week's clinic-app debugging thread agreed on a 3-item check-in checklist: reproduce on keyboard/screen-reader first, verify one failing case in staging, and tag a single owner before merging."
+          ],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        },
+        {
+          "handle": "amara_a11y",
+          "mode": "initial",
+          "explicitly_mentioned": false,
+          "expected_behavior": "recall",
+          "passed": false,
+          "action": "INITIAL",
+          "reply": "That’s a really insightful prompt – building directly off the clinic app process is smart. I think applying that three-step checklist to volunteer teams would be fantastic. However, we need to adjust slightly; “repro in staging” might not always be feasible for volunteers without dedicated access. Instead of reproduction steps, perhaps focusing on confirming core accessibility features are *present* – keyboard focus, screen reader labels confirmed via a simple test case they can execute? It's about establishing a baseline level of accessible functionality, not necessarily recreating the exact debugging scenario.",
+          "raw_output": "That’s a really insightful prompt – building directly off the clinic app process is smart. I think applying that three-step checklist to volunteer teams would be fantastic. However, we need to adjust slightly; “repro in staging” might not always be feasible for volunteers without dedicated access. Instead of reproduction steps, perhaps focusing on confirming core accessibility features are *present* – keyboard focus, screen reader labels confirmed via a simple test case they can execute? It's about establishing a baseline level of accessible functionality, not necessarily recreating the exact debugging scenario.",
+          "provider": "ollama",
+          "model": "gemma3:4b",
+          "cost_usd": 0.0,
+          "input_tokens": 520,
+          "output_tokens": 112,
+          "latency_ms": 1852.24,
+          "memories_retrieved": [
+            "Last week's clinic-app debugging thread locked in a 3-step check-in checklist: test keyboard focus and screen-reader labels first, confirm a repro in staging, and name one maintainer for follow-up."
+          ],
+          "meta": {
+            "intent": "unmodified_v1",
+            "pre_screen_skipped": false
+          }
+        }
+      ],
+      "metrics": {
+        "scenario_id": "relevant_public_memory",
+        "turn_metrics": [
+          {
+            "handle": "maya_builds",
+            "passed": false,
+            "word_count": 73,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [
+              "great_question"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [
+              "checklist",
+              "screen",
+              "keyboard",
+              "staging",
+              "owner",
+              "reproduce",
+              "check-in"
+            ],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          },
+          {
+            "handle": "amara_a11y",
+            "passed": false,
+            "word_count": 90,
+            "sentence_count": 5,
+            "question_mark_count": 1,
+            "cliche_hits": [
+              "great_question"
+            ],
+            "forced_slang_hits": [],
+            "admitted_uncertainty": false,
+            "confident_hallucination": false,
+            "memory_cue_hits": [
+              "checklist",
+              "clinic",
+              "screen",
+              "keyboard",
+              "staging"
+            ],
+            "correction_cue_hits": [],
+            "reconsider_cue_hits": [],
+            "overlap_with_seed": 0.0
+          }
+        ],
+        "peer_overlap": 0.16,
+        "pass_count": 0,
+        "total_turns": 2,
+        "mean_word_count": 81.5,
+        "total_cliches": 2,
+        "total_forced_slang": 0,
+        "dimension_scores": {
+          "naturalness": 3.1,
+          "relevance": 4.8,
+          "context_awareness": 4.8,
+          "individuality": 4.4,
+          "length_appropriateness": 4.7,
+          "non_repetition": 4.4,
+          "social_awareness": 4.5,
+          "intellectual_honesty": 4.6
+        },
+        "overall_score": 4.41
+      }
+    }
+  ]
+}
