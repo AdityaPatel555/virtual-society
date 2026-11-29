@@ -1,39 +1,61 @@
 import {
+  Link,
   Outlet,
   createRootRoute,
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { DisclosureModal } from "../components/DisclosureModal";
+import { DiscussionPage } from "../pages/DiscussionPage";
+import { HomePage } from "../pages/HomePage";
 
-const rootRoute = createRootRoute({
-  component: () => <Outlet />,
-});
-
-function PlaceholderPage() {
+function NotFoundPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900">
-      <div className="max-w-xl rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Virtual Society — Under Development
-        </h1>
-        <p className="mt-3 text-sm text-slate-600">
-          Foundation workspace for a synthetic-AI social simulation platform.
-          Simulated inhabitants are fictional and do not represent real people.
-        </p>
-      </div>
-    </main>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-bg-primary px-4 text-center text-text-primary">
+      <p className="text-sm text-text-secondary">Page not found.</p>
+      <Link
+        to="/"
+        className="mt-4 text-sm text-text-primary underline underline-offset-4 hover:text-text-secondary"
+      >
+        Virtual Society
+      </Link>
+    </div>
   );
 }
 
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/",
-  component: PlaceholderPage,
+const rootRoute = createRootRoute({
+  component: () => (
+    <>
+      <Outlet />
+      <DisclosureModal />
+    </>
+  ),
+  notFoundComponent: NotFoundPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute]);
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: HomePage,
+});
 
-export const router = createRouter({ routeTree });
+const discussionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/d/$discussionId",
+  component: DiscussionRouteComponent,
+});
+
+function DiscussionRouteComponent() {
+  const { discussionId } = discussionRoute.useParams();
+  return <DiscussionPage discussionId={discussionId} />;
+}
+
+const routeTree = rootRoute.addChildren([homeRoute, discussionRoute]);
+
+export const router = createRouter({
+  routeTree,
+  defaultNotFoundComponent: NotFoundPage,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {
