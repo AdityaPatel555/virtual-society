@@ -10,12 +10,13 @@ import pytest
 import tests.fixtures.agents as agents_module
 from tests.fixtures.agents import (
     AGENT_FIXTURES,
+    AGENT_PERSONALITIES,
     TEST_QUESTION,
     TEST_TOPIC_KEY,
     TEST_WORLD_ID,
     AgentFixture,
 )
-from virtual_society.agents.schemas import AgentProfile
+from virtual_society.agents.schemas import AgentPersonality, AgentProfile
 from virtual_society.simulation.schemas import InitialOpinion
 
 _EXPECTED_AGENT_DIRECTION: dict[str, str] = {
@@ -58,14 +59,19 @@ def test_exactly_ten_immutable_fixtures_exist() -> None:
 
 
 def test_all_profiles_and_opinions_validate_against_authoritative_schemas() -> None:
-    """Every profile and initial opinion passes clean Pydantic round-trip validation."""
+    """Every profile, personality, and opinion passes clean Pydantic round-trip validation."""
     system_timezones = available_timezones()
 
     for fixture in AGENT_FIXTURES:
         validated_profile = AgentProfile.model_validate(fixture.profile.model_dump())
+        validated_personality = AgentPersonality.model_validate(fixture.personality.model_dump())
         validated_opinion = InitialOpinion.model_validate(fixture.initial_opinion.model_dump())
 
+        assert isinstance(fixture.profile, AgentProfile)
+        assert isinstance(fixture.personality, AgentPersonality)
+        assert isinstance(fixture.initial_opinion, InitialOpinion)
         assert validated_profile == fixture.profile
+        assert validated_personality == fixture.personality
         assert validated_opinion == fixture.initial_opinion
         assert re.fullmatch(r"[A-Za-z_]+/[A-Za-z_]+", fixture.profile.timezone) is not None
         if system_timezones:
@@ -214,10 +220,12 @@ def test_repeated_imports_produce_identical_deterministic_fixtures() -> None:
         tuple(
             (
                 fixture.profile.model_dump(),
+                fixture.personality.model_dump(),
                 fixture.initial_opinion.model_dump(),
             )
             for fixture in AGENT_FIXTURES
         ),
+        tuple(personality.model_dump() for personality in AGENT_PERSONALITIES),
     )
 
     reloaded = importlib.reload(agents_module)
@@ -228,10 +236,97 @@ def test_repeated_imports_produce_identical_deterministic_fixtures() -> None:
         tuple(
             (
                 fixture.profile.model_dump(),
+                fixture.personality.model_dump(),
                 fixture.initial_opinion.model_dump(),
             )
             for fixture in reloaded.AGENT_FIXTURES
         ),
+        tuple(personality.model_dump() for personality in reloaded.AGENT_PERSONALITIES),
     )
 
     assert snapshot_after == snapshot_before
+
+
+def test_personalities_match_agent_ids_version_ranges_and_diversity() -> None:
+    """Every agent has a distinct, version-1, valid personality independent of initial stance."""
+    assert isinstance(AGENT_PERSONALITIES, tuple)
+    assert len(AGENT_PERSONALITIES) == 10
+    assert AGENT_PERSONALITIES == tuple(fixture.personality for fixture in AGENT_FIXTURES)
+
+    unit_traits = (
+        "openness",
+        "conscientiousness",
+        "extraversion",
+        "agreeableness",
+        "neuroticism",
+        "stubbornness",
+        "reactance",
+        "evidence_threshold",
+    )
+
+    for fixture in AGENT_FIXTURES:
+        personality = fixture.personality
+        assert personality.agent_id == fixture.profile.agent_id
+        assert personality.personality_version == 1
+
+        for trait in unit_traits:
+            value = getattr(personality, trait)
+            assert 0.0 <= value <= 1.0
+
+        assert 0.0 <= personality.confidence_radius <= 2.0
+
+    for trait in unit_traits:
+        values = [getattr(fixture.personality, trait) for fixture in AGENT_FIXTURES]
+        assert len(set(values)) >= 8
+        assert max(values) - min(values) >= 0.4
+
+    radii = [fixture.personality.confidence_radius for fixture in AGENT_FIXTURES]
+    assert len(set(radii)) >= 8
+    assert max(radii) - min(radii) >= 0.8
+
+    epistemic_styles = {fixture.personality.epistemic_style for fixture in AGENT_FIXTURES}
+    assert epistemic_styles == {
+        "empirical_evidence",
+        "lived_experience",
+        "institutional_authority",
+        "first_principles",
+        "community_consensus",
+    }
+
+    serialized_traits = {
+        fixture.personality.model_dump_json(exclude={"agent_id"}) for fixture in AGENT_FIXTURES
+    }
+    assert len(serialized_traits) == 10
+
+
+def test_personalities_preserve_initial_opinions_and_do_not_determine_stance() -> None:
+    """Personalities do not alter initial opinions or mechanically dictate stance direction."""
+    expected_stances = {
+        "maya_builds": (0.78, 0.76),
+        "hlindqvist_cs": (-0.84, 0.88),
+        "tessa_k_ops": (-0.52, 0.72),
+        "devon_sophomore": (-0.06, 0.34),
+        "amara_a11y": (0.24, 0.64),
+        "kenji_oss": (0.46, 0.68),
+        "nadia_edresearch": (0.16, 0.45),
+        "carlos_mendez": (0.72, 0.71),
+        "priya_recruits": (-0.42, 0.69),
+        "hannah_qa_lead": (0.39, 0.58),
+    }
+
+    actual_stances = {
+        fixture.profile.handle: (
+            fixture.initial_opinion.stance,
+            fixture.initial_opinion.certainty,
+        )
+        for fixture in AGENT_FIXTURES
+    }
+    assert actual_stances == expected_stances
+
+    high_stubborn = [f for f in AGENT_FIXTURES if f.personality.stubbornness >= 0.6]
+    assert any(f.initial_opinion.stance > 0.3 for f in high_stubborn)
+    assert any(f.initial_opinion.stance < -0.3 for f in high_stubborn)
+
+    high_openness = [f for f in AGENT_FIXTURES if f.personality.openness >= 0.65]
+    assert any(f.initial_opinion.stance > 0.1 for f in high_openness)
+    assert any(f.initial_opinion.stance < -0.5 for f in high_openness)

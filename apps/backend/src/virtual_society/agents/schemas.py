@@ -18,7 +18,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 NonEmptyText = Annotated[str, Field(min_length=1)]
 ShortText = Annotated[str, Field(min_length=1, max_length=500)]
 ContentText = Annotated[str, Field(min_length=1, max_length=2000)]
+UnitInterval = Annotated[float, Field(ge=0.0, le=1.0)]
+ConfidenceRadius = Annotated[float, Field(ge=0.0, le=2.0)]
 Formality = Literal["casual", "conversational", "professional", "academic", "terse"]
+EpistemicStyle = Literal[
+    "empirical_evidence",
+    "lived_experience",
+    "institutional_authority",
+    "first_principles",
+    "community_consensus",
+]
 DecisionAction = Literal[
     "do_nothing",
     "create_post",
@@ -62,6 +71,35 @@ class AgentProfile(_AgentSchema):
     knowledge_gaps: list[NonEmptyText]
     voice: VoiceProfile
     profile_version: int = Field(ge=1)
+
+
+class AgentPersonality(_AgentSchema):
+    """A stable, versioned set of simulation traits for one agent.
+
+    Traits are independently assigned simulation characteristics. They are not inferred
+    from the agent's identity, occupation, location, or other profile attributes, and they
+    are not claims of psychological measurement. The epistemic-style values map directly
+    to the System Design Document's empirical evidence, lived experience, institutional
+    authority, first principles, and community consensus categories.
+
+    This model is frozen so a personality revision requires a new instance with an
+    incremented ``personality_version`` rather than a silent in-place mutation.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    agent_id: UUID
+    personality_version: int = Field(ge=1)
+    openness: UnitInterval
+    conscientiousness: UnitInterval
+    extraversion: UnitInterval
+    agreeableness: UnitInterval
+    neuroticism: UnitInterval
+    stubbornness: UnitInterval
+    confidence_radius: ConfidenceRadius
+    reactance: UnitInterval
+    evidence_threshold: UnitInterval
+    epistemic_style: EpistemicStyle
 
 
 class Opinion(_AgentSchema):

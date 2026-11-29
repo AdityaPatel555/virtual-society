@@ -2,6 +2,7 @@
 
 from tests.fixtures.agents import (
     AGENT_FIXTURES,
+    AGENT_PERSONALITIES,
     TEST_QUESTION,
     TEST_TOPIC_KEY,
     TEST_WORLD_ID,
@@ -17,6 +18,7 @@ from tests.fixtures.scenarios import (
 
 __all__ = [
     "AGENT_FIXTURES",
+    "AGENT_PERSONALITIES",
     "TEST_QUESTION",
     "TEST_TOPIC_KEY",
     "TEST_WORLD_ID",

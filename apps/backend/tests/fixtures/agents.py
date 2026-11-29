@@ -1,14 +1,14 @@
 """Handcrafted population fixtures for the first 10 fictional Virtual Society agents.
 
-These fixtures use the existing ``AgentProfile`` and ``InitialOpinion`` Pydantic
-contracts directly and generate deterministic UUIDs so repeated imports and future
-reproducibility tests observe identical fixture identifiers.
+These fixtures use the existing ``AgentProfile``, ``AgentPersonality``, and
+``InitialOpinion`` Pydantic contracts directly and generate deterministic UUIDs so
+repeated imports and future reproducibility tests observe identical fixture identifiers.
 """
 
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
-from virtual_society.agents.schemas import AgentProfile, VoiceProfile
+from virtual_society.agents.schemas import AgentPersonality, AgentProfile, VoiceProfile
 from virtual_society.simulation.schemas import InitialOpinion
 
 _FIXTURE_NAMESPACE = UUID("6f3c8e40-9b7a-4c1b-9e6d-2b0f1a9c3d40")
@@ -29,9 +29,10 @@ TEST_QUESTION: str = (
 
 @dataclass(frozen=True, slots=True)
 class AgentFixture:
-    """Immutable pairing of a synthetic agent's profile and initial opinion."""
+    """Immutable pairing of a synthetic agent's profile, personality, and initial opinion."""
 
     profile: AgentProfile
+    personality: AgentPersonality
     initial_opinion: InitialOpinion
 
 
@@ -85,6 +86,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
                 ],
             ),
             profile_version=1,
+        ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:maya_builds"),
+            personality_version=1,
+            openness=0.64,
+            conscientiousness=0.58,
+            extraversion=0.74,
+            agreeableness=0.69,
+            neuroticism=0.31,
+            stubbornness=0.68,
+            confidence_radius=1.12,
+            reactance=0.42,
+            evidence_threshold=0.47,
+            epistemic_style="community_consensus",
         ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
@@ -163,6 +178,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:hlindqvist_cs"),
+            personality_version=1,
+            openness=0.72,
+            conscientiousness=0.83,
+            extraversion=0.36,
+            agreeableness=0.48,
+            neuroticism=0.28,
+            stubbornness=0.79,
+            confidence_radius=0.68,
+            reactance=0.27,
+            evidence_threshold=0.84,
+            epistemic_style="first_principles",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=-0.84,
@@ -240,6 +269,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:tessa_k_ops"),
+            personality_version=1,
+            openness=0.41,
+            conscientiousness=0.88,
+            extraversion=0.24,
+            agreeableness=0.31,
+            neuroticism=0.19,
+            stubbornness=0.56,
+            confidence_radius=0.85,
+            reactance=0.21,
+            evidence_threshold=0.76,
+            epistemic_style="first_principles",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=-0.52,
@@ -311,6 +354,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
                 ],
             ),
             profile_version=1,
+        ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:devon_sophomore"),
+            personality_version=1,
+            openness=0.67,
+            conscientiousness=0.44,
+            extraversion=0.62,
+            agreeableness=0.79,
+            neuroticism=0.64,
+            stubbornness=0.22,
+            confidence_radius=1.68,
+            reactance=0.34,
+            evidence_threshold=0.38,
+            epistemic_style="community_consensus",
         ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
@@ -388,6 +445,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:amara_a11y"),
+            personality_version=1,
+            openness=0.78,
+            conscientiousness=0.81,
+            extraversion=0.53,
+            agreeableness=0.73,
+            neuroticism=0.39,
+            stubbornness=0.46,
+            confidence_radius=1.36,
+            reactance=0.63,
+            evidence_threshold=0.54,
+            epistemic_style="lived_experience",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=0.24,
@@ -464,6 +535,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:kenji_oss"),
+            personality_version=1,
+            openness=0.59,
+            conscientiousness=0.77,
+            extraversion=0.28,
+            agreeableness=0.52,
+            neuroticism=0.34,
+            stubbornness=0.51,
+            confidence_radius=1.24,
+            reactance=0.29,
+            evidence_threshold=0.72,
+            epistemic_style="empirical_evidence",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=0.46,
@@ -538,6 +623,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
                 ],
             ),
             profile_version=1,
+        ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:nadia_edresearch"),
+            personality_version=1,
+            openness=0.86,
+            conscientiousness=0.74,
+            extraversion=0.49,
+            agreeableness=0.61,
+            neuroticism=0.42,
+            stubbornness=0.29,
+            confidence_radius=1.74,
+            reactance=0.18,
+            evidence_threshold=0.87,
+            epistemic_style="empirical_evidence",
         ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
@@ -615,6 +714,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:carlos_mendez"),
+            personality_version=1,
+            openness=0.37,
+            conscientiousness=0.63,
+            extraversion=0.82,
+            agreeableness=0.57,
+            neuroticism=0.26,
+            stubbornness=0.73,
+            confidence_radius=0.76,
+            reactance=0.72,
+            evidence_threshold=0.41,
+            epistemic_style="lived_experience",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=0.72,
@@ -686,6 +799,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
                 ],
             ),
             profile_version=1,
+        ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:priya_recruits"),
+            personality_version=1,
+            openness=0.52,
+            conscientiousness=0.69,
+            extraversion=0.71,
+            agreeableness=0.74,
+            neuroticism=0.47,
+            stubbornness=0.41,
+            confidence_radius=1.04,
+            reactance=0.55,
+            evidence_threshold=0.58,
+            epistemic_style="institutional_authority",
         ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
@@ -764,6 +891,20 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
             ),
             profile_version=1,
         ),
+        personality=AgentPersonality(
+            agent_id=_deterministic_id("agent:hannah_qa_lead"),
+            personality_version=1,
+            openness=0.46,
+            conscientiousness=0.85,
+            extraversion=0.43,
+            agreeableness=0.42,
+            neuroticism=0.51,
+            stubbornness=0.62,
+            confidence_radius=1.31,
+            reactance=0.49,
+            evidence_threshold=0.66,
+            epistemic_style="institutional_authority",
+        ),
         initial_opinion=InitialOpinion(
             topic_key=TEST_TOPIC_KEY,
             stance=0.39,
@@ -792,8 +933,13 @@ AGENT_FIXTURES: tuple[AgentFixture, ...] = (
     ),
 )
 
+AGENT_PERSONALITIES: tuple[AgentPersonality, ...] = tuple(
+    fixture.personality for fixture in AGENT_FIXTURES
+)
+
 __all__ = [
     "AGENT_FIXTURES",
+    "AGENT_PERSONALITIES",
     "TEST_QUESTION",
     "TEST_TOPIC_KEY",
     "TEST_WORLD_ID",
