@@ -28,8 +28,12 @@ apps/web/dist/
 
 # Local database files & logs
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite*-shm
+*.sqlite*-wal
 pgdata/
 *.log
 
