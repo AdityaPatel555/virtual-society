@@ -13,5 +13,5 @@
   - Add deterministic tree builder, subtle vertical connectors, per-comment `Reply` button, `"Replying to u/<handle>"` composer state with Cancel, and minimal collapse/expand for multi-reply branches in `DiscussionPage.tsx` (`HomePage.tsx` untouched).
 - [x] **Task 4 — V4 multi-turn automated tests (`Tests A–H`) & live `qwen3.5:9b` evaluation**
   - Add V4 integration/unit tests covering `Tests A–H` and frontend tree/reply tests; run live `qwen3.5:9b` multi-turn stateful eval (`evaluation/v4_live_eval.{json,md}`).
-- [ ] **Task 5 — Full verification, browser QA, Ponytail review, Figma check & final push**
+- [x] **Task 5 — Full verification, browser QA, Ponytail review, Figma check & final push**
   - Run full pytest/ruff/pyright + web typecheck/build/tests; verify live desktop & mobile UI in browser subagent (`flash`); check Figma quota/update; apply Ponytail simplification pass; reconcile track & push to `origin/main`.

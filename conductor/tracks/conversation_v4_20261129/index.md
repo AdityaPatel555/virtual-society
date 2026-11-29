@@ -19,5 +19,6 @@ Upgrade Virtual Society's default local model to verified `qwen3.5:9b` (`num_ctx
 
 ## Status
 
-- **State:** In Progress (`[/]`)
+- **State:** Completed (`[x]`)
 - **Started:** 2026-11-29
+- **Completed:** 2026-11-29
