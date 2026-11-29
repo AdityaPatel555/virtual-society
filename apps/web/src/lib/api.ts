@@ -1,0 +1,204 @@
+import type {
+  DiscussionDetail,
+  DiscussionListResponse,
+  DiscussionMessage,
+  DiscussionStatus,
+  DiscussionVisibility,
+  ProvidersStatus,
+} from "./types.ts";
+import { getOrCreateViewerId } from "./viewer.ts";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function getApiBaseUrl(envOverride?: string): string {
+  if (typeof envOverride === "string") {
+    return envOverride.trim().replace(/\/+$/, "");
+  }
+  const importMetaEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
+  const raw = importMetaEnv?.VITE_API_BASE_URL;
+  return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+}
+
+export function buildApiUrl(path: string, baseUrl: string = getApiBaseUrl()): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${baseUrl}${normalizedPath}`;
+}
+
+export function buildDiscussionStreamUrl(
+  discussionId: string,
+  options: {
+    viewerId?: string;
+    lastEventId?: string | number | null;
+    baseUrl?: string;
+  } = {},
+): string {
+  const path = `/api/v1/discussions/${encodeURIComponent(discussionId)}/stream`;
+  const params = new URLSearchParams();
+  if (options.viewerId) {
+    params.set("viewer_id", options.viewerId);
+  }
+  if (options.lastEventId !== undefined && options.lastEventId !== null && `${options.lastEventId}` !== "") {
+    params.set("last_event_id", `${options.lastEventId}`);
+  }
+  const query = params.toString();
+  const base = buildApiUrl(path, options.baseUrl);
+  return query ? `${base}?${query}` : base;
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown; error?: unknown };
+    if (typeof body.detail === "string" && body.detail.trim()) {
+      return body.detail;
+    }
+    if (typeof body.error === "string" && body.error.trim()) {
+      return body.error;
+    }
+  } catch {
+    // Fall back to status text when response body is not JSON.
+  }
+  return response.statusText || `Request failed (${response.status})`;
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const viewerId = getOrCreateViewerId();
+  const headers = new Headers(init.headers);
+  headers.set("X-Viewer-Id", viewerId);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(buildApiUrl(path), {
+    ...init,
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readErrorMessage(response));
+  }
+
+  return (await response.json()) as T;
+}
+
+export function getProvidersStatus(): Promise<ProvidersStatus> {
+  return apiFetch<ProvidersStatus>("/api/v1/providers/status");
+}
+
+export function listDiscussions(): Promise<DiscussionListResponse> {
+  return apiFetch<DiscussionListResponse>("/api/v1/discussions");
+}
+
+export function createDiscussion(input: {
+  question: string;
+  visibility: DiscussionVisibility;
+}): Promise<DiscussionDetail> {
+  return apiFetch<DiscussionDetail>("/api/v1/discussions", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function getDiscussion(id: string): Promise<DiscussionDetail> {
+  return apiFetch<DiscussionDetail>(`/api/v1/discussions/${encodeURIComponent(id)}`);
+}
+
+export function postComment(
+  id: string,
+  content: string,
+  replyToMessageId?: string | null,
+): Promise<DiscussionMessage> {
+  const normalizedReplyId =
+    typeof replyToMessageId === "string" && replyToMessageId.trim().length > 0
+      ? replyToMessageId.trim()
+      : undefined;
+  const body =
+    normalizedReplyId !== undefined
+      ? { content, reply_to_message_id: normalizedReplyId }
+      : { content };
+
+  return apiFetch<DiscussionMessage>(
+    `/api/v1/discussions/${encodeURIComponent(id)}/comments`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function stopDiscussion(
+  id: string,
+): Promise<{ id: string; status: DiscussionStatus }> {
+  return apiFetch<{ id: string; status: DiscussionStatus }>(
+    `/api/v1/discussions/${encodeURIComponent(id)}/stop`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export function resumeDiscussion(id: string): Promise<DiscussionDetail> {
+  return apiFetch<DiscussionDetail>(
+    `/api/v1/discussions/${encodeURIComponent(id)}/resume`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export interface DiscussionStreamHandlers {
+  lastEventId?: string | number | null;
+  onEvent: (eventType: string, payload: unknown, eventId: string | null) => void;
+  onError?: () => void;
+}
+
+const STREAM_EVENT_TYPES = [
+  "typing",
+  "message",
+  "notice",
+  "status",
+  "paused",
+  "completed",
+] as const;
+
+export function subscribeToDiscussionStream(
+  discussionId: string,
+  handlers: DiscussionStreamHandlers,
+): () => void {
+  const viewerId = getOrCreateViewerId();
+  const streamUrl = buildDiscussionStreamUrl(discussionId, {
+    viewerId,
+    lastEventId: handlers.lastEventId,
+  });
+
+  const source = new EventSource(streamUrl);
+
+  for (const eventType of STREAM_EVENT_TYPES) {
+    source.addEventListener(eventType, (rawEvent) => {
+      const messageEvent = rawEvent as MessageEvent<string>;
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(messageEvent.data);
+      } catch {
+        return;
+      }
+      const eventId = messageEvent.lastEventId ? messageEvent.lastEventId : null;
+      handlers.onEvent(eventType, parsed, eventId);
+    });
+  }
+
+  source.onerror = () => {
+    handlers.onError?.();
+  };
+
+  return () => {
+    source.close();
+  };
+}

@@ -1,0 +1,88 @@
+export type DiscussionVisibility = "public" | "private";
+
+export type DiscussionStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "stopped"
+  | "paused_no_model";
+
+export type AuthorType = "human" | "inhabitant";
+
+export type MessagePhase = "question" | "initial" | "social" | "human";
+
+export type ConversationScope =
+  | "general_discussion"
+  | "direct_mention"
+  | "branch_reply";
+
+export interface DiscussionMessage {
+  id: string;
+  discussion_id: string;
+  sequence_number: number;
+  author_handle: string;
+  author_type: AuthorType;
+  content: string;
+  phase: MessagePhase;
+  created_at: string;
+  author_id?: string | null;
+  visibility?: DiscussionVisibility;
+  event_type?: string;
+  reply_to_message_id?: string | null;
+  thread_id?: string | null;
+  addressed_agent_ids?: string[];
+  recipient_agent_ids?: string[];
+  conversation_scope?: ConversationScope;
+}
+
+export interface DiscussionSummary {
+  id: string;
+  question: string;
+  visibility: DiscussionVisibility;
+  status: DiscussionStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DiscussionDetail extends DiscussionSummary {
+  notice: string | null;
+  error: string | null;
+  messages: DiscussionMessage[];
+  available_handles: string[];
+  last_event_seq?: number;
+}
+
+export interface DiscussionListResponse {
+  items: DiscussionSummary[];
+}
+
+export interface ProvidersStatus {
+  local_available: boolean;
+  local_models: string[];
+  free_cloud_providers: string[];
+  active_default_model: string | null;
+  fallback_active: boolean;
+  fallback_notice: string | null;
+  zero_cost_enforced: true;
+}
+
+export interface TypingEventPayload {
+  handle: string;
+  is_typing: boolean;
+}
+
+export interface NoticeEventPayload {
+  notice: string | null;
+}
+
+export interface StatusEventPayload {
+  status: DiscussionStatus;
+}
+
+export interface PausedEventPayload {
+  error: string;
+}
+
+export interface CompletedEventPayload {
+  status: "completed" | "stopped";
+}
