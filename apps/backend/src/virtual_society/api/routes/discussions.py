@@ -1,0 +1,386 @@
+"""HTTP and SSE endpoints for discussions, human participation, and provider status."""
+
+from collections.abc import AsyncGenerator
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from virtual_society.cognition.population import AVAILABLE_HANDLES
+from virtual_society.cognition.schemas import ConversationScope
+from virtual_society.orchestration.discussion import DiscussionService
+from virtual_society.persistence.repository import (
+    DiscussionAccessDeniedError,
+    DiscussionMessageRecord,
+    DiscussionNotFoundError,
+    DiscussionRecord,
+    DiscussionStatus,
+    Visibility,
+)
+
+DEFAULT_LOCAL_VIEWER_ID = "local-you"
+
+router = APIRouter(prefix="/api/v1", tags=["discussions"])
+
+
+class _APISchema(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class CreateDiscussionRequest(_APISchema):
+    question: str = Field(min_length=1, max_length=2000)
+    visibility: Visibility = "public"
+
+    @field_validator("question")
+    @classmethod
+    def _non_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("question must not be empty")
+        return stripped
+
+
+class CreateCommentRequest(_APISchema):
+    content: str = Field(min_length=1, max_length=2000)
+    reply_to_message_id: str | None = Field(default=None, max_length=128)
+
+    @field_validator("content")
+    @classmethod
+    def _non_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("content must not be empty")
+        return stripped
+
+    @field_validator("reply_to_message_id")
+    @classmethod
+    def _normalize_reply_to_message_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+
+class MessageOut(_APISchema):
+    id: str
+    discussion_id: str
+    sequence_number: int
+    author_handle: str
+    author_type: Literal["human", "inhabitant"]
+    content: str
+    phase: str
+    created_at: datetime
+    author_id: str | None = None
+    visibility: Visibility = "public"
+    event_type: str = "discussion_message"
+    reply_to_message_id: str | None = None
+    thread_id: str | None = None
+    addressed_agent_ids: list[str] = Field(default_factory=list)
+    recipient_agent_ids: list[str] = Field(default_factory=list)
+    conversation_scope: ConversationScope = "general_discussion"
+
+
+class DiscussionSummaryOut(_APISchema):
+    id: str
+    question: str
+    visibility: Visibility
+    status: DiscussionStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class DiscussionListOut(_APISchema):
+    items: list[DiscussionSummaryOut]
+
+
+class DiscussionOut(_APISchema):
+    id: str
+    question: str
+    visibility: Visibility
+    status: DiscussionStatus
+    created_at: datetime
+    updated_at: datetime
+    notice: str | None = None
+    error: str | None = None
+    messages: list[MessageOut]
+    available_handles: list[str]
+    last_event_seq: int = 0
+
+
+class StopDiscussionOut(_APISchema):
+    id: str
+    status: DiscussionStatus
+
+
+class ProviderStatusOut(_APISchema):
+    local_available: bool
+    local_models: list[str]
+    free_cloud_providers: list[str]
+    active_default_model: str | None
+    fallback_active: bool
+    fallback_notice: str | None
+    zero_cost_enforced: Literal[True] = True
+
+
+def get_discussion_service(request: Request) -> DiscussionService:
+    """Resolve the active ``DiscussionService`` from ``app.state`` lazily."""
+    service = getattr(request.app.state, "discussion_service", None)
+    if service is None:
+        service = DiscussionService()
+        request.app.state.discussion_service = service
+    return service
+
+
+def _resolve_viewer_id(
+    header_viewer_id: str | None,
+    query_viewer_id: str | None = None,
+) -> str:
+    candidate = (query_viewer_id or header_viewer_id or "").strip()
+    return candidate or DEFAULT_LOCAL_VIEWER_ID
+
+
+def _parse_last_event_id(
+    header_last_event_id: str | None,
+    query_last_event_id: int | None,
+) -> int:
+    if query_last_event_id is not None and query_last_event_id >= 0:
+        return query_last_event_id
+    if header_last_event_id is not None:
+        try:
+            parsed = int(header_last_event_id.strip())
+            if parsed >= 0:
+                return parsed
+        except ValueError:
+            pass
+    return 0
+
+
+def _to_message_out(msg: DiscussionMessageRecord) -> MessageOut:
+    return MessageOut(
+        id=msg.id,
+        discussion_id=msg.discussion_id,
+        sequence_number=msg.sequence_number,
+        author_handle=msg.author_handle,
+        author_type=msg.author_type,
+        content=msg.content,
+        phase=msg.phase,
+        created_at=msg.created_at,
+        author_id=msg.author_id,
+        visibility=msg.visibility,
+        event_type=msg.event_type,
+        reply_to_message_id=msg.reply_to_message_id,
+        thread_id=msg.thread_id,
+        addressed_agent_ids=list(msg.addressed_agent_ids),
+        recipient_agent_ids=list(msg.recipient_agent_ids),
+        conversation_scope=msg.conversation_scope,
+    )
+
+
+def _to_discussion_out(record: DiscussionRecord, *, last_event_seq: int) -> DiscussionOut:
+    return DiscussionOut(
+        id=record.id,
+        question=record.question,
+        visibility=record.visibility,
+        status=record.status,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        notice=record.notice,
+        error=record.error,
+        messages=[_to_message_out(m) for m in record.messages],
+        available_handles=list(AVAILABLE_HANDLES),
+        last_event_seq=last_event_seq,
+    )
+
+
+def _map_repo_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, DiscussionNotFoundError):
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    if isinstance(exc, DiscussionAccessDeniedError):
+        return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+
+@router.get("/providers/status", response_model=ProviderStatusOut)
+async def get_providers_status(request: Request) -> ProviderStatusOut:
+    """Return zero-cost provider readiness without revealing secrets."""
+    service = get_discussion_service(request)
+    snap = await service.get_provider_status()
+    return ProviderStatusOut(
+        local_available=snap.local_available,
+        local_models=list(snap.local_models),
+        free_cloud_providers=list(snap.free_cloud_providers),
+        active_default_model=snap.active_default_model,
+        fallback_active=snap.fallback_active,
+        fallback_notice=snap.fallback_notice,
+        zero_cost_enforced=True,
+    )
+
+
+@router.get("/discussions", response_model=DiscussionListOut)
+async def list_discussions(
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> DiscussionListOut:
+    """List discussions created by the caller's viewer ID."""
+    viewer_id = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    summaries = service.list_discussions(viewer_id=viewer_id)
+    return DiscussionListOut(
+        items=[
+            DiscussionSummaryOut(
+                id=item.id,
+                question=item.question,
+                visibility=item.visibility,
+                status=item.status,
+                created_at=item.created_at,
+                updated_at=item.updated_at,
+            )
+            for item in summaries
+        ]
+    )
+
+
+@router.post(
+    "/discussions",
+    response_model=DiscussionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_discussion(
+    body: CreateDiscussionRequest,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> DiscussionOut:
+    """Create a discussion and start isolated initial opinions + social debate."""
+    viewer_id = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    record = await service.create_discussion(
+        creator_id=viewer_id,
+        question=body.question,
+        visibility=body.visibility,
+    )
+    last_seq = service.get_last_event_seq(record.id)
+    return _to_discussion_out(record, last_event_seq=last_seq)
+
+
+@router.get("/discussions/{discussion_id}", response_model=DiscussionOut)
+async def get_discussion(
+    discussion_id: str,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+    viewer_id: Annotated[str | None, Query()] = None,
+) -> DiscussionOut:
+    """Fetch a discussion and its chronological messages with privacy enforcement."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id, viewer_id)
+    service = get_discussion_service(request)
+    try:
+        record = service.get_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    last_seq = service.get_last_event_seq(discussion_id)
+    return _to_discussion_out(record, last_event_seq=last_seq)
+
+
+def _authorize_stream_access(
+    discussion_id: str,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+    viewer_id: Annotated[str | None, Query()] = None,
+) -> str:
+    """Validate discussion visibility BEFORE FastAPI enters SSE streaming."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id, viewer_id)
+    service = get_discussion_service(request)
+    try:
+        service.get_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    return resolved_viewer
+
+
+@router.get("/discussions/{discussion_id}/stream", response_class=EventSourceResponse)
+async def stream_discussion(
+    discussion_id: str,
+    request: Request,
+    resolved_viewer: Annotated[str, Depends(_authorize_stream_access)],
+    last_event_id_header: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    last_event_id: Annotated[int | None, Query()] = None,
+) -> AsyncGenerator[ServerSentEvent, None]:
+    """Stream real-time SSE events with ``Last-Event-ID`` replay and privacy check."""
+    resume_seq = _parse_last_event_id(last_event_id_header, last_event_id)
+    service = get_discussion_service(request)
+
+    async for envelope in service.subscribe_events(
+        discussion_id,
+        viewer_id=resolved_viewer,
+        last_event_id=resume_seq,
+    ):
+        if await request.is_disconnected():
+            break
+        if envelope.event == "__ping__":
+            yield ServerSentEvent(comment="ping")
+            continue
+        yield ServerSentEvent(
+            event=envelope.event,
+            id=str(envelope.seq) if envelope.seq is not None else None,
+            data=envelope.data,
+        )
+
+
+@router.post(
+    "/discussions/{discussion_id}/comments",
+    response_model=MessageOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_human_comment(
+    discussion_id: str,
+    body: CreateCommentRequest,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> MessageOut:
+    """Append a human comment (with optional ``@handle`` mentions) and trigger responses."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    try:
+        msg = await service.add_human_comment(
+            discussion_id,
+            viewer_id=resolved_viewer,
+            content=body.content,
+            reply_to_message_id=body.reply_to_message_id,
+        )
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    return _to_message_out(msg)
+
+
+@router.post("/discussions/{discussion_id}/stop", response_model=StopDiscussionOut)
+async def stop_discussion(
+    discussion_id: str,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> StopDiscussionOut:
+    """Stop an active discussion cleanly."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    try:
+        record = await service.stop_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    return StopDiscussionOut(id=record.id, status=record.status)
+
+
+@router.post("/discussions/{discussion_id}/resume", response_model=DiscussionOut)
+async def resume_discussion(
+    discussion_id: str,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> DiscussionOut:
+    """Resume a paused or stopped discussion cleanly."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    try:
+        record = await service.resume_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    last_seq = service.get_last_event_seq(discussion_id)
+    return _to_discussion_out(record, last_event_seq=last_seq)
