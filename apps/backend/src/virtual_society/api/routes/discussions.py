@@ -17,6 +17,7 @@ from virtual_society.persistence.repository import (
     DiscussionNotFoundError,
     DiscussionRecord,
     DiscussionStatus,
+    DiscussionSummary,
     Visibility,
 )
 
@@ -89,6 +90,7 @@ class DiscussionSummaryOut(_APISchema):
     status: DiscussionStatus
     created_at: datetime
     updated_at: datetime
+    comment_count: int = 0
 
 
 class DiscussionListOut(_APISchema):
@@ -218,15 +220,7 @@ async def get_providers_status(request: Request) -> ProviderStatusOut:
     )
 
 
-@router.get("/discussions", response_model=DiscussionListOut)
-async def list_discussions(
-    request: Request,
-    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
-) -> DiscussionListOut:
-    """List discussions created by the caller's viewer ID."""
-    viewer_id = _resolve_viewer_id(x_viewer_id)
-    service = get_discussion_service(request)
-    summaries = service.list_discussions(viewer_id=viewer_id)
+def _to_summary_list_out(summaries: list[DiscussionSummary]) -> DiscussionListOut:
     return DiscussionListOut(
         items=[
             DiscussionSummaryOut(
@@ -236,10 +230,38 @@ async def list_discussions(
                 status=item.status,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
+                comment_count=item.comment_count,
             )
             for item in summaries
         ]
     )
+
+
+@router.get("/discussions", response_model=DiscussionListOut)
+async def list_discussions(
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> DiscussionListOut:
+    """List discussions created by the caller's viewer ID."""
+    viewer_id = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    return _to_summary_list_out(service.list_discussions(viewer_id=viewer_id))
+
+
+@router.get("/discussions/recent", response_model=DiscussionListOut)
+async def list_recent_public_discussions(
+    request: Request,
+    limit: Annotated[int, Query(ge=1)] = 5,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> DiscussionListOut:
+    """List up to 5 recent public discussions for the caller's viewer ID."""
+    viewer_id = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    summaries = service.list_recent_public_discussions(
+        viewer_id=viewer_id,
+        limit=min(limit, 5),
+    )
+    return _to_summary_list_out(summaries)
 
 
 @router.post(

@@ -558,6 +558,15 @@ class DiscussionService:
         """Return discussions created by ``viewer_id`` only."""
         return self._repo.list_discussions(viewer_id=viewer_id)
 
+    def list_recent_public_discussions(
+        self, *, viewer_id: str, limit: int = 5
+    ) -> list[DiscussionSummary]:
+        """Return up to five recent public discussions for ``viewer_id`` sorted by activity."""
+        return self._repo.list_recent_public_discussions(
+            viewer_id=viewer_id,
+            limit=max(1, min(int(limit), 5)),
+        )
+
     def get_discussion(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord:
         """Return a discussion enforcing strict private-discussion isolation."""
         return self._repo.get_discussion(discussion_id, viewer_id=viewer_id)

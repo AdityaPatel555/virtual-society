@@ -450,3 +450,115 @@ def test_live_sse_stream_emits_typing_notice_messages_and_completed() -> None:
         typing_payloads = [json.loads(f["data"] or "{}") for f in frames if f["event"] == "typing"]
         assert any(p.get("is_typing") is True for p in typing_payloads)
         assert any(p.get("is_typing") is False for p in typing_payloads)
+
+
+def test_recent_public_discussions_filtering_counts_sorting_and_isolation() -> None:
+    """Verify /discussions/recent filtering, counts, viewer isolation, limit, and history."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(delay_seconds=0.0)
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        # Empty state for caller with zero discussions
+        assert client.get(
+            "/api/v1/discussions/recent", headers={"X-Viewer-Id": "alice"}
+        ).json() == {"items": []}
+
+        # Create 6 public discussions and 1 newer private discussion for alice
+        public_ids: list[str] = []
+        for idx in range(6):
+            resp = client.post(
+                "/api/v1/discussions",
+                headers={"X-Viewer-Id": "alice"},
+                json={"question": f"Public topic {idx}", "visibility": "public"},
+            )
+            assert resp.status_code == 201
+            pub_id = resp.json()["id"]
+            public_ids.append(pub_id)
+            _wait_for_status(client, pub_id, viewer_id="alice", targets={"completed"})
+
+        priv_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Private journal entry", "visibility": "private"},
+        )
+        assert priv_resp.status_code == 201
+        priv_id = priv_resp.json()["id"]
+        _wait_for_status(client, priv_id, viewer_id="alice", targets={"completed"})
+
+        # Viewer isolation: bob must not see alice's public or private discussions
+        assert client.get("/api/v1/discussions/recent", headers={"X-Viewer-Id": "bob"}).json() == {
+            "items": []
+        }
+
+        # Bumping oldest public discussion (index 0) via follow-up pushes its updated_at to #1
+        oldest_id = public_ids[0]
+        follow_resp = client.post(
+            f"/api/v1/discussions/{oldest_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={"content": "Adding a follow-up question"},
+        )
+        assert follow_resp.status_code == 201
+        _wait_for_status(client, oldest_id, viewer_id="alice", targets={"completed"})
+
+        # Enforces server-side 5-item cap even when limit=20 is requested
+        recent_resp = client.get(
+            "/api/v1/discussions/recent?limit=20",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert recent_resp.status_code == 200
+        items = recent_resp.json()["items"]
+        assert len(items) == 5
+        assert all(item["visibility"] == "public" for item in items)
+        assert priv_id not in {item["id"] for item in items}
+        assert items[0]["id"] == oldest_id
+        assert "creator_id" not in items[0] and "viewer_id" not in items[0]
+
+        # Real comment count matches total non-question comments in SQLite
+        expected_comments = sum(
+            1 for m in repo.get_discussion_internal(oldest_id).messages if m.phase != "question"
+        )
+        assert items[0]["comment_count"] == expected_comments
+        assert items[0]["comment_count"] > 0
+
+        # Discussion with only a root question reports 0 comments
+        zero_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "charlie"},
+            json={"question": "Brand new empty discussion", "visibility": "public"},
+        )
+        assert zero_resp.status_code == 201
+        zero_id = zero_resp.json()["id"]
+        client.post(
+            f"/api/v1/discussions/{zero_id}/stop",
+            headers={"X-Viewer-Id": "charlie"},
+        )
+        # Ensure pure root-only discussion in DB has zero comments cleanly
+        with repo._lock:
+            repo._conn.execute(
+                "DELETE FROM discussion_messages WHERE discussion_id = ? AND phase != 'question'",
+                (zero_id,),
+            )
+            repo._conn.commit()
+        charlie_recent = client.get(
+            "/api/v1/discussions/recent",
+            headers={"X-Viewer-Id": "charlie"},
+        ).json()["items"]
+        assert len(charlie_recent) == 1
+        assert charlie_recent[0]["id"] == zero_id
+        assert charlie_recent[0]["comment_count"] == 0
+
+        # Existing history endpoint still returns all public + private discussions for alice
+        history_items = client.get(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+        ).json()["items"]
+        history_ids = {item["id"] for item in history_items}
+        assert len(history_items) == 7
+        assert priv_id in history_ids
+        assert all(pid in history_ids for pid in public_ids)

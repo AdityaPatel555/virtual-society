@@ -42,6 +42,7 @@ export interface DiscussionSummary {
   status: DiscussionStatus;
   created_at: string;
   updated_at: string;
+  comment_count?: number;
 }
 
 export interface DiscussionDetail extends DiscussionSummary {

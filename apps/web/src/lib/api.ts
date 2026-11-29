@@ -96,6 +96,13 @@ export function listDiscussions(): Promise<DiscussionListResponse> {
   return apiFetch<DiscussionListResponse>("/api/v1/discussions");
 }
 
+export function listRecentPublicDiscussions(limit = 5): Promise<DiscussionListResponse> {
+  const bounded = Math.max(1, Math.min(Math.trunc(limit) || 5, 5));
+  return apiFetch<DiscussionListResponse>(
+    `/api/v1/discussions/recent?limit=${encodeURIComponent(String(bounded))}`,
+  );
+}
+
 export function createDiscussion(input: {
   question: string;
   visibility: DiscussionVisibility;

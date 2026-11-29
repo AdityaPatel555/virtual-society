@@ -78,6 +78,7 @@ class DiscussionSummary(_RepoSchema):
     status: DiscussionStatus
     created_at: datetime
     updated_at: datetime
+    comment_count: int = Field(default=0, ge=0)
 
 
 def _default_event_type_for_phase(phase: str) -> str:
@@ -179,6 +180,10 @@ class SocietyRepository(Protocol):
     ) -> DiscussionRecord: ...
 
     def list_discussions(self, *, viewer_id: str) -> list[DiscussionSummary]: ...
+
+    def list_recent_public_discussions(
+        self, *, viewer_id: str, limit: int = 5
+    ) -> list[DiscussionSummary]: ...
 
     def get_discussion(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord: ...
 
@@ -680,6 +685,18 @@ class SQLiteSocietyRepository:
                 raise
         return self.get_discussion_internal(discussion_id)
 
+    @staticmethod
+    def _row_to_summary(row: sqlite3.Row, *, comment_count: int = 0) -> DiscussionSummary:
+        return DiscussionSummary(
+            id=row["id"],
+            question=row["question"],
+            visibility=row["visibility"],
+            status=row["status"],
+            created_at=_parse_utc(row["created_at"]),
+            updated_at=_parse_utc(row["updated_at"]),
+            comment_count=max(0, int(comment_count)),
+        )
+
     def list_discussions(self, *, viewer_id: str) -> list[DiscussionSummary]:
         with self._lock:
             rows = self._conn.execute(
@@ -691,17 +708,37 @@ class SQLiteSocietyRepository:
                 """,
                 (viewer_id,),
             ).fetchall()
-        return [
-            DiscussionSummary(
-                id=row["id"],
-                question=row["question"],
-                visibility=row["visibility"],
-                status=row["status"],
-                created_at=_parse_utc(row["created_at"]),
-                updated_at=_parse_utc(row["updated_at"]),
-            )
-            for row in rows
-        ]
+        return [self._row_to_summary(row) for row in rows]
+
+    def list_recent_public_discussions(
+        self, *, viewer_id: str, limit: int = 5
+    ) -> list[DiscussionSummary]:
+        clamped_limit = max(1, min(int(limit), 5))
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT
+                    d.id,
+                    d.question,
+                    d.visibility,
+                    d.status,
+                    d.created_at,
+                    d.updated_at,
+                    COALESCE(COUNT(m.id), 0) AS comment_count
+                FROM discussions AS d
+                LEFT JOIN discussion_messages AS m
+                    ON m.discussion_id = d.id
+                   AND m.phase IN ('initial', 'social', 'human')
+                   AND m.author_type IN ('human', 'inhabitant')
+                WHERE d.creator_id = ?
+                  AND d.visibility = 'public'
+                GROUP BY d.id
+                ORDER BY d.updated_at DESC, d.created_at DESC, d.rowid DESC
+                LIMIT ?
+                """,
+                (viewer_id, clamped_limit),
+            ).fetchall()
+        return [self._row_to_summary(row, comment_count=int(row["comment_count"])) for row in rows]
 
     def _fetch_discussion_row(self, discussion_id: str) -> sqlite3.Row:
         row = self._conn.execute(

@@ -3,6 +3,11 @@ export function formatAuthorHandle(handle: string): string {
   return cleaned ? `u/${cleaned}` : "u/unknown";
 }
 
+export function formatCommentCount(count: number | undefined): string {
+  const safeCount = Math.max(0, Math.trunc(count ?? 0));
+  return safeCount === 1 ? "1 comment" : `${safeCount} comments`;
+}
+
 export function formatVisibilityLabel(visibility: string): "Public" | "Private" {
   return visibility === "private" ? "Private" : "Public";
 }
