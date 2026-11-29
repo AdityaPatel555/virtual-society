@@ -1,0 +1,35 @@
+# Local PostgreSQL infrastructure for Virtual Society.
+# Usage (from repository root, once Docker Desktop is installed):
+#   docker compose -f infra/compose.yaml config
+#   docker compose -f infra/compose.yaml up -d
+#   docker compose -f infra/compose.yaml down
+#
+# Uses postgres:17-alpine with the standard /var/lib/postgresql/data mount path.
+# If upgrading to PostgreSQL 18+ later, update the volume target path if needed.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: virtual-society-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-virtual_society}
+      POSTGRES_USER: ${POSTGRES_USER:-virtual_society}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-dev-only}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-virtual_society} -d ${POSTGRES_DB:-virtual_society}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:
