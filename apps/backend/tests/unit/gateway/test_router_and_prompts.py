@@ -453,3 +453,12 @@ def test_v4_clean_comment_text_strips_self_you_prefix_and_prompt_priority_order(
     assert "FastAPI endpoint timeouts" not in casual_blob
     assert "Check FastAPI pool timeout logs first." not in casual_blob
     assert "CASUAL TOPIC RULE" in casual_blob
+
+    assert (
+        clean_comment_text("@kenji_oss I buy that explanation.", author_handle="kenji_oss")
+        == "I buy that explanation."
+    )
+    assert (
+        clean_comment_text("@maya_builds what do you think?", author_handle="kenji_oss")
+        == "@maya_builds what do you think?"
+    )

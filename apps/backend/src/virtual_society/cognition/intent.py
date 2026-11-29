@@ -212,8 +212,9 @@ _CASUAL_PREFERENCE_PATTERN = re.compile(
     r"|(?:for\s+fun|unwind|relax)\s+(?:outside\s+work|after\s+work|on\s+weekends?)"
     r"|(?:do\s+you\s+(?:like|love|prefer|enjoy|bake|cook)|what\s+(?:kind|type)\s+of\s+"
     r"(?:food|pie|cake|dessert|snack|drink|coffee|tea|music|book|movie|show)\s+do\s+you|"
-    r"i\s+(?:made|baked|brought)\s+(?:some\s+)?(?:apple\s+)?(?:pie|cake|cookies?|brownies?|"
-    r"pizza|tacos?|pasta|coffee|tea|dessert|snacks?))"
+    r"i\s+(?:just\s+)?(?:made|baked|brought|pulled)\s+(?:an?\s+|some\s+)?(?:apple\s+)?"
+    r"(?:pie|cake|cookies?|brownies?|pizza|tacos?|pasta|coffee|tea|dessert|snacks?)|"
+    r"want\s+a\s+slice|movies?\s+lately)"
     r")\b",
     re.IGNORECASE,
 )

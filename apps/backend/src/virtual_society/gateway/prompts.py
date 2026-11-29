@@ -478,7 +478,7 @@ def _format_identity_block(
                 )
             else:
                 parts.append(
-                    f"Personal interests: {', '.join(profile.interests[:2])}; "
+                    f"Everyday tastes: {', '.join(personal.everyday_tastes[:2])}; "
                     f"Hobbies: {', '.join(personal.hobbies[:2])}."
                 )
                 if comm.questioning_tendency >= 0.65:
@@ -835,7 +835,10 @@ def clean_comment_text(raw: str, *, author_handle: str) -> str:
     cleaned = re.sub(r"(?:\s+\d+\s+words\.?)+$", "", cleaned, flags=re.IGNORECASE).strip()
     if len(cleaned) >= 2 and cleaned[0] in {'"', "“"} and cleaned[-1] in {'"', "”"}:
         cleaned = cleaned[1:-1].strip()
-    own_prefix = rf"^(?:@?u/{re.escape(author_handle)}|@?{re.escape(author_handle)})\s*:\s*"
+    own_prefix = (
+        rf"^(?:@?u/{re.escape(author_handle)}|@{re.escape(author_handle)}|"
+        rf"{re.escape(author_handle)}\s*:)\s*(?:[:,—-]+\s*)?"
+    )
     self_you_prefix = r"^(?:@u/you|@you|u/you)(?:\s*[:,—-]+\s*|\s+|$)"
     for _ in range(2):
         cleaned = re.sub(own_prefix, "", cleaned, flags=re.IGNORECASE).strip()

@@ -764,10 +764,25 @@ class DiscussionService:
                     states=states,
                     limit=_MAX_MENTION_WAVE_FOLLOWUPS,
                 )
-            responders = [(handle, False) for handle in chosen_branch]
-            recipient_ids = [
-                author_id_for_handle(handle, author_type="inhabitant") for handle in chosen_branch
-            ]
+            explicit_reply_parent_handle = (
+                msg_by_id[reply_to_message_id].author_handle
+                if reply_to_message_id is not None
+                and reply_to_message_id in msg_by_id
+                and msg_by_id[reply_to_message_id].author_type == "inhabitant"
+                and msg_by_id[reply_to_message_id].author_handle in INHABITANTS_BY_HANDLE
+                else None
+            )
+            if explicit_reply_parent_handle is not None:
+                responders = [(explicit_reply_parent_handle, True)]
+                recipient_ids = [
+                    author_id_for_handle(explicit_reply_parent_handle, author_type="inhabitant")
+                ]
+            else:
+                responders = [(handle, False) for handle in chosen_branch]
+                recipient_ids = [
+                    author_id_for_handle(handle, author_type="inhabitant")
+                    for handle in chosen_branch
+                ]
         else:
             states = self._repo.load_cognitive_states()
             chosen_peers = _select_followup_peers(
@@ -1746,9 +1761,17 @@ class DiscussionService:
             discussion_id=record.id,
             include_root=(resolved_thread_id == record.id),
         )
+        branch_context_msgs = (
+            *context_partition.ancestor_messages,
+            *(
+                m
+                for m in context_partition.branch_messages
+                if m not in context_partition.ancestor_messages
+            ),
+        )
         intent_context_msgs = (
-            context_partition.branch_messages
-            if context_partition.is_sub_branch
+            branch_context_msgs
+            if (context_partition.is_sub_branch or branch_context_msgs)
             else context_partition.main_messages
         )
         intent = classify_social_intent(
