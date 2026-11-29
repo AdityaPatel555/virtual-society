@@ -5,13 +5,18 @@ inventing aggregation buckets before the report generator exists.  Its provenanc
 hold opaque identifiers; validation never assumes a database record is already available.
 """
 
+from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+
+from virtual_society.agents.schemas import Opinion
 
 NonEmptyText = Annotated[str, Field(min_length=1)]
 ShortText = Annotated[str, Field(min_length=1, max_length=500)]
+LongText = Annotated[str, Field(min_length=1, max_length=2000)]
 ThemeTitle = Annotated[str, Field(min_length=1, max_length=100)]
 Stance = Annotated[float, Field(ge=-1.0, le=1.0)]
 Probability = Annotated[float, Field(ge=0.0, le=1.0)]
@@ -26,6 +31,14 @@ SYNTHETIC_DATA_NOTICE: SyntheticDataNotice = (
     "this simulation under its selected assumptions and models. It is not a poll, survey "
     "or representative estimate of real people."
 )
+
+
+def _normalize_aware_timestamp(value: datetime, field_name: str) -> datetime:
+    """Reject naïve timestamps and normalize valid timestamps to UTC."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        msg = f"{field_name} must include timezone information"
+        raise ValueError(msg)
+    return value.astimezone(UTC)
 
 
 class _SimulationSchema(BaseModel):
@@ -66,6 +79,226 @@ class SimulationConfig(_SimulationSchema):
     rng_seed: int
     preserve_minority_views: bool = True
     environment_mode: EnvironmentMode = "private_lab_snapshot"
+
+
+class SimulationStatus(StrEnum):
+    """Lifecycle states for a bounded Ask the Society execution.
+
+    ``queued`` through ``reporting`` are active phases.  ``completed``, ``failed``,
+    ``cancelled``, and ``budget_exceeded`` are terminal outcomes.  These values describe
+    a simulation's lifecycle, not an agent action or an event record.
+    """
+
+    QUEUED = "queued"
+    SELECTING = "selecting"
+    INITIAL_OPINIONS = "initial_opinions"
+    DEBATING = "debating"
+    REASSESSING = "reassessing"
+    REPORTING = "reporting"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    BUDGET_EXCEEDED = "budget_exceeded"
+
+
+class ParticipantRole(StrEnum):
+    """The depth of a selected participant's discussion involvement."""
+
+    DEBATER = "debater"
+    OBSERVER = "observer"
+
+
+class SimulationEventType(StrEnum):
+    """The small, stable event vocabulary for the first prototype.
+
+    ``simulation.created`` records a queued execution and ``simulation.started`` begins
+    work. ``audience.selected`` and ``initial_opinion.created`` record independent
+    participant setup. The debate, argument, and opinion values record the meaningful
+    discussion and state changes. ``report.generated`` records report availability, and
+    the final four values record mutually distinct terminal outcomes.
+    """
+
+    SIMULATION_CREATED = "simulation.created"
+    SIMULATION_STARTED = "simulation.started"
+    AUDIENCE_SELECTED = "audience.selected"
+    INITIAL_OPINION_CREATED = "initial_opinion.created"
+    DEBATE_ROUND_STARTED = "debate.round.started"
+    DEBATE_ROUND_COMPLETED = "debate.round.completed"
+    ARGUMENT_CREATED = "argument.created"
+    ARGUMENT_ASSESSED = "argument.assessed"
+    OPINION_UPDATED = "opinion.updated"
+    REPORT_GENERATED = "report.generated"
+    SIMULATION_COMPLETED = "simulation.completed"
+    SIMULATION_FAILED = "simulation.failed"
+    SIMULATION_CANCELLED = "simulation.cancelled"
+    SIMULATION_BUDGET_EXCEEDED = "simulation.budget_exceeded"
+
+
+class Simulation(_SimulationSchema):
+    """A bounded execution, before persistence or workflow orchestration exists.
+
+    ``rng_seed`` duplicates the seed held by ``config`` deliberately: it makes the seed
+    explicit in a simulation record while validation prevents the two values diverging.
+    ``world_id`` identifies the source/run context; private-lab snapshot identities are a
+    later persistence concern.
+    """
+
+    simulation_id: UUID
+    world_id: UUID
+    topic_key: NonEmptyText
+    question: LongText
+    config: SimulationConfig
+    rng_seed: int
+    status: SimulationStatus = SimulationStatus.QUEUED
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def timestamps_must_be_timezone_aware(cls, value: datetime, info: ValidationInfo) -> datetime:
+        """Store lifecycle timestamps as timezone-aware UTC values."""
+        return _normalize_aware_timestamp(value, str(info.field_name))
+
+    @model_validator(mode="after")
+    def simulation_fields_must_agree(self) -> "Simulation":
+        """Guard against inconsistent reproducibility data and timestamp ordering."""
+        if self.rng_seed != self.config.rng_seed:
+            msg = "rng_seed must match config.rng_seed"
+            raise ValueError(msg)
+        if self.updated_at < self.created_at:
+            msg = "updated_at must not be earlier than created_at"
+            raise ValueError(msg)
+        return self
+
+
+class SimulationParticipant(_SimulationSchema):
+    """One selected agent's role and evolving opinions in a single simulation.
+
+    Profiles remain agent-domain data and are intentionally not copied here. Opinions are
+    optional because selection occurs before independent initial opinions are recorded.
+    """
+
+    simulation_id: UUID
+    agent_id: UUID
+    role: ParticipantRole
+    debate_pod_id: UUID | None = None
+    initial_opinion: InitialOpinion | None = None
+    final_opinion: Opinion | None = None
+
+    @model_validator(mode="after")
+    def final_opinion_must_belong_to_participant(self) -> "SimulationParticipant":
+        """Keep a participant from being associated with another agent's final opinion."""
+        if self.final_opinion is not None:
+            if self.final_opinion.agent_id != self.agent_id:
+                msg = "final_opinion.agent_id must match agent_id"
+                raise ValueError(msg)
+            if self.initial_opinion is not None and (
+                self.final_opinion.topic_key != self.initial_opinion.topic_key
+            ):
+                msg = "initial_opinion and final_opinion must use the same topic_key"
+                raise ValueError(msg)
+        return self
+
+
+class Argument(_SimulationSchema):
+    """A bounded argument attributed to one agent during a debate round."""
+
+    argument_id: UUID
+    simulation_id: UUID
+    author_agent_id: UUID
+    debate_round: int = Field(ge=1, le=3)
+    content: LongText
+    language: NonEmptyText
+    referenced_argument_ids: tuple[UUID, ...] = Field(default_factory=tuple, max_length=4)
+
+    @model_validator(mode="after")
+    def references_must_be_distinct_and_not_self_referential(self) -> "Argument":
+        """Keep a small argument graph meaningful without implementing debate traversal."""
+        if self.argument_id in self.referenced_argument_ids:
+            msg = "referenced_argument_ids must not contain argument_id"
+            raise ValueError(msg)
+        if len(set(self.referenced_argument_ids)) != len(self.referenced_argument_ids):
+            msg = "referenced_argument_ids must not contain duplicates"
+            raise ValueError(msg)
+        return self
+
+
+EventAttributeValue = ShortText | int | float | bool
+
+
+class SimulationEventData(_SimulationSchema):
+    """Bounded structured data for a simulation event.
+
+    Future event-specific projections can replace generic attributes without changing the
+    event envelope. Values are deliberately limited to simple scalar data and references.
+    """
+
+    message: ShortText | None = None
+    references: tuple[NonEmptyText, ...] = Field(default_factory=tuple, max_length=10)
+    attributes: dict[NonEmptyText, EventAttributeValue] = Field(default_factory=dict, max_length=10)
+
+
+class SimulationEvent(_SimulationSchema):
+    """An immutable, deterministically ordered record of a meaningful simulation event."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    event_id: UUID
+    simulation_id: UUID
+    event_type: SimulationEventType
+    sequence_number: int = Field(gt=0)
+    occurred_at: datetime
+    actor_agent_id: UUID | None = None
+    debate_round: int | None = Field(default=None, ge=1, le=3)
+    data: SimulationEventData = Field(default_factory=SimulationEventData)
+
+    @field_validator("occurred_at")
+    @classmethod
+    def occurred_at_must_be_timezone_aware(cls, value: datetime) -> datetime:
+        """Store event timestamps in UTC for deterministic ordering and persistence."""
+        return _normalize_aware_timestamp(value, "occurred_at")
+
+
+class OpinionHistory(_SimulationSchema):
+    """An immutable, explainable transition (or explicitly unchanged outcome) for an opinion."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    opinion_history_id: UUID
+    simulation_id: UUID
+    agent_id: UUID
+    topic_key: NonEmptyText
+    previous_stance: Stance
+    new_stance: Stance
+    previous_certainty: Probability
+    new_certainty: Probability
+    stance_changed: bool
+    triggering_event_id: UUID | None = None
+    argument_references: tuple[UUID, ...] = Field(default_factory=tuple, max_length=4)
+    explanation: ShortText
+    recorded_at: datetime
+
+    @field_validator("recorded_at")
+    @classmethod
+    def recorded_at_must_be_timezone_aware(cls, value: datetime) -> datetime:
+        """Store history timestamps in UTC for an auditable timeline."""
+        return _normalize_aware_timestamp(value, "recorded_at")
+
+    @model_validator(mode="after")
+    def transition_must_be_truthful_and_provenanced(self) -> "OpinionHistory":
+        """Prevent unsupported stance changes and misleading no-change labels."""
+        if self.stance_changed != (self.previous_stance != self.new_stance):
+            msg = "stance_changed must match whether previous_stance and new_stance differ"
+            raise ValueError(msg)
+        if self.stance_changed and (
+            self.triggering_event_id is None and not self.argument_references
+        ):
+            msg = "a changed stance requires a triggering event or argument reference"
+            raise ValueError(msg)
+        if len(set(self.argument_references)) != len(self.argument_references):
+            msg = "argument_references must not contain duplicates"
+            raise ValueError(msg)
+        return self
 
 
 class OpinionDistribution(_SimulationSchema):
