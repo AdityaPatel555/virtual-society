@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from evaluation.v4_ack_live_eval import evaluate_acknowledgment_quality
 from fastapi.testclient import TestClient
 
 from virtual_society.api.main import create_app
@@ -403,6 +404,7 @@ def test_scenario_a_acknowledgment_drops_stale_oat_latte_from_assembled_prompt()
             "maya_builds": [
                 ("REPLY", "Cinnamon sticks come from dried inner bark that curls into quills."),
                 ("REPLY", "Yeah, the bark curling process is surprisingly simple."),
+                ("PASS", ""),
             ]
         },
     )
@@ -439,7 +441,7 @@ def test_scenario_a_acknowledgment_drops_stale_oat_latte_from_assembled_prompt()
                 "reply_to_message_id": maya_bark["id"],
             },
         ).raise_for_status()
-        _wait_completed(client, disc_id, viewer_id="alice")
+        doc3 = _wait_completed(client, disc_id, viewer_id="alice")
 
         ack_reqs = [
             req
@@ -447,14 +449,52 @@ def test_scenario_a_acknowledgment_drops_stale_oat_latte_from_assembled_prompt()
             if req.agent_handle == "maya_builds"
         ]
         assert len(ack_reqs) == 1
+        assert ack_reqs[0].response_json_schema is not None
+        assert "PASS" in ack_reqs[0].response_json_schema["properties"]["action"]["enum"]
         prompt_blob = "\n".join(msg.content for msg in ack_reqs[0].messages).lower()
         assert "oat latte" not in prompt_blob
         assert "dried inner bark" in prompt_blob
         assert "oh lol, i didn't know about that" in prompt_blob
         assert "do not tack on" in prompt_blob
+        assert "grounds points in beginner moments" not in prompt_blob
+        assert "public relationship context" not in prompt_blob
+        assert "sticking around" in prompt_blob
+        assert "your explanation immediately above" in prompt_blob
+
+        # Second follow-up: PASS is honored cleanly on an explicit @mention ack without retry.
+        maya_reply_1 = [
+            m
+            for m in doc3["messages"]
+            if m["author_handle"] == "maya_builds"
+            and m["sequence_number"] > maya_bark["sequence_number"]
+        ][-1]
+        req_before_pass = len(fake_router.requests)
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "content": "@maya_builds haha fair, good to know",
+                "reply_to_message_id": maya_reply_1["id"],
+            },
+        ).raise_for_status()
+        doc4 = _wait_completed(client, disc_id, viewer_id="alice")
+        pass_reqs = [
+            req
+            for req in fake_router.requests[req_before_pass:]
+            if req.agent_handle == "maya_builds"
+        ]
+        assert len(pass_reqs) == 1
+        assert not [
+            m
+            for m in doc4["messages"]
+            if m["author_handle"] == "maya_builds"
+            and m["sequence_number"] > maya_reply_1["sequence_number"]
+        ]
 
     # Direct unit verification on main-thread (unbranched) acknowledgment & memory exclusion.
     assert is_acknowledgment_message("oh lol, i didn't know about that") is True
+    assert is_acknowledgment_message("oh wow, i didn't know about that") is True
+    assert is_acknowledgment_message("wait seriously, i had no idea") is True
     states = repo.load_cognitive_states()
     maya_state = states[INHABITANTS_BY_HANDLE["maya_builds"].profile.agent_id]
     stale_mem = RetrievedMemory(
@@ -511,6 +551,57 @@ def test_scenario_a_acknowledgment_drops_stale_oat_latte_from_assembled_prompt()
     full_text = "\n".join(m.content for m in prompt).lower()
     assert "oat latte" not in full_text
     assert 'choose "pass"' in full_text
+
+    # Without "lol", "oh wow, i didn't know about that" also drops work persona & samples.
+    plain_ack_prompt = build_social_turn_prompt(
+        question="hey, how are you guys today?",
+        topic_key="cinnamon-sticks",
+        state=maya_state,
+        memories=(),
+        thread_messages=main_thread_msgs,
+        explicitly_mentioned=True,
+        allow_mention_pass=True,
+        social_context=ctx,
+        trigger_text="oh wow, i didn't know about that",
+    )
+    plain_ack_blob = "\n".join(m.content for m in plain_ack_prompt).lower()
+    assert "software engineer" not in plain_ack_blob
+    assert "vocal rhythm reference" not in plain_ack_blob
+
+    # Live-eval rubric checks: rejects slop/retention/questions, accepts PASS & grounded reactions.
+    assert (
+        evaluate_acknowledgment_quality(
+            "It makes me wonder how much we'll learn if you stick around here.",
+            allow_pass=True,
+        ).passed
+        is False
+    )
+    assert (
+        evaluate_acknowledgment_quality(
+            "Want to grab an oat latte later?",
+            banned_stale_terms=("oat latte", "latte"),
+            allow_pass=True,
+        ).passed
+        is False
+    )
+    assert evaluate_acknowledgment_quality("What other spices do you cook with?").passed is False
+    assert evaluate_acknowledgment_quality(None, allow_pass=True).passed is True
+    assert (
+        evaluate_acknowledgment_quality(
+            "That's pretty cool to think about.",
+            banned_stale_terms=("oat latte", "latte"),
+            allow_pass=False,
+        ).passed
+        is True
+    )
+    assert (
+        evaluate_acknowledgment_quality(
+            "Yeah, drying inner bark into quills is pretty wild.",
+            banned_stale_terms=("oat latte", "latte"),
+            allow_pass=False,
+        ).passed
+        is True
+    )
 
 
 def test_scenario_b_cross_conversation_car_tuning_never_leaks_to_maya_python() -> None:

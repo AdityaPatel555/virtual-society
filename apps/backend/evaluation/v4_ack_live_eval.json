@@ -1,0 +1,57 @@
+{
+  "generated_at": "2026-11-30T12:39:54.459245+00:00",
+  "model": "qwen3.5:9b",
+  "ollama_config": {
+    "num_ctx": 4096,
+    "think": false
+  },
+  "overall_passed": true,
+  "cases": {
+    "scenario_a_mentioned_ack": {
+      "input": "@maya_builds oh lol, i didn't know about that",
+      "reply": "no kidding.",
+      "is_pass": false,
+      "passed": true,
+      "reasons": []
+    },
+    "scenario_a_unmentioned_reply_ack": {
+      "input": "oh lol, i didn't know about that",
+      "reply": null,
+      "is_pass": true,
+      "passed": true,
+      "reasons": []
+    },
+    "cross_domain_copper_patina_ack": {
+      "input": "wait seriously, i had no idea",
+      "reply": null,
+      "is_pass": true,
+      "passed": true,
+      "reasons": []
+    },
+    "scenario_b_branch_isolation": {
+      "input": "no i am working on a python project with @maya_builds",
+      "reply": "That's awesome! It sounds like you're getting some good practice in. What part of Python are you tackling right now?",
+      "passed": true
+    },
+    "forced_react_samples": [
+      {
+        "sample": 1,
+        "model": "qwen3.5:9b",
+        "action": "REPLY",
+        "reply": "Yeah, it's pretty wild how much they're used to.",
+        "latency_ms": 1086.5,
+        "passed": true,
+        "reasons": []
+      },
+      {
+        "sample": 2,
+        "model": "qwen3.5:9b",
+        "action": "REPLY",
+        "reply": "Haha, glad I could clear that up for you.",
+        "latency_ms": 1019.8,
+        "passed": true,
+        "reasons": []
+      }
+    ]
+  }
+}

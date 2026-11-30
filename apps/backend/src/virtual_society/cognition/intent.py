@@ -498,8 +498,10 @@ def strip_mention_tokens(text: str) -> str:
 
 _ACKNOWLEDGMENT_PATTERN = re.compile(
     r"^(?:(?:oh+|ah+|aha|haha|hehe|lol|wow|huh|nice|cool|neat|fair|got\s+it|gotcha|"
-    r"makes\s+sense|good\s+to\s+know|interesting|til|today\s+i\s+learned|no\s+way|really)[,!.\s]*)+"
+    r"makes\s+sense|good\s+to\s+know|interesting|til|today\s+i\s+learned|no\s+way|really|"
+    r"ok(?:ay)?|right|true|wild|wait(?:\s+seriously|\s+really)?)[,!.\s]*)+"
     r"(?:i\s+(?:didn'?t|did\s+not|never)\s+(?:know|realize|realise)(?:\s+about)?(?:\s+that)?|"
+    r"(?:i\s+)?had\s+no\s+idea(?:\s+about)?(?:\s+that)?|"
     r"(?:that'?s|thats|this\s+is)\s+(?:so\s+|really\s+|pretty\s+)?(?:cool|interesting|neat|wild|helpful|true|fair)|"
     r"makes\s+sense|good\s+to\s+know|got\s+it|noted|i\s+see|thank(?:s|\s+you)(?:\s+for\s+explaining)?)?"
     r"[!.\s]*$",

@@ -357,7 +357,7 @@ def build_social_context(
         for h in addressed_handles:
             if h not in speaker_pool:
                 speaker_pool.append(h)
-        rel_cues = format_relationship_cues(state, speaker_pool, max_items=3)
+        rel_cues = () if is_ack else format_relationship_cues(state, speaker_pool, max_items=3)
     else:
         focused_main = _filter_divergent_main_history(main_msgs, question=question)
         if is_ack:
@@ -382,7 +382,7 @@ def build_social_context(
             )
             recent = tuple(focused_main[-4:])
         speakers = [msg.author_handle for msg in (recent if is_ack else focused_main)]
-        rel_cues = format_relationship_cues(state, speakers, max_items=3)
+        rel_cues = () if is_ack else format_relationship_cues(state, speakers, max_items=3)
 
     return SocialContextSummary(
         covered_points=covered,
@@ -411,7 +411,10 @@ def _length_guidance(
     intent: SocialIntentProfile,
     *,
     is_outside: bool,
+    is_ack: bool = False,
 ) -> str:
+    if is_ack:
+        return "one short natural reaction sentence (or empty if PASS)"
     if intent.intent in {
         "social_introduction",
         "casual_greeting",
@@ -439,6 +442,11 @@ def _communication_cues(
     is_outside: bool = False,
     is_ack: bool = False,
 ) -> str:
+    if is_ack:
+        return (
+            "Brief, grounded conversational tone. Do not tack on trailing questions "
+            "or generic small talk."
+        )
     comm = resolve_communication_profile(state)
     cues: list[str] = [comm.rhythm_note]
     if comm.directness >= 0.80:
@@ -519,11 +527,12 @@ def _format_identity_block(
     voice = profile.voice
     knowledge = state.knowledge
     fam_score, is_outside = assess_domain_familiarity(state, question, topic_key=topic_key)
-    length_cue = _length_guidance(state, intent, is_outside=is_outside)
+    length_cue = _length_guidance(state, intent, is_outside=is_outside, is_ack=is_ack)
+    hide_work_persona = intent.gate_professional_expertise or is_ack
 
     identity_line = (
         f"You are {profile.display_name} (handle: u/{profile.handle})."
-        if intent.gate_professional_expertise
+        if hide_work_persona
         else f"You are {profile.display_name} (handle: u/{profile.handle}), {profile.occupation}."
     )
     parts = [
@@ -539,7 +548,14 @@ def _format_identity_block(
     if emo_note and not intent.is_light_social and not is_ack:
         parts.append(f"Mood: {emo_note}.")
 
-    if intent.gate_professional_expertise:
+    if is_ack:
+        parts.append(
+            "ACKNOWLEDGMENT RULE: u/you only sent a brief reactive acknowledgment. "
+            "If you reply, keep your reaction strictly grounded in the immediately "
+            "preceding exchange—never make generic remarks about sticking around, "
+            "future learning together, welcoming, or forced conversation starters."
+        )
+    elif hide_work_persona:
         comm = resolve_communication_profile(state)
         if intent.activate_personal_context and not is_ack and intent.intent != "humorous_remark":
             personal = resolve_personal_profile(state)
@@ -604,7 +620,7 @@ def _format_identity_block(
             brief_rationale = _compact_line(belief.rationale, limit=180)
             parts.append(f"Prior view ({belief.topic_key}): {stance_word} — {brief_rationale}")
 
-    if is_outside or intent.intent == "outside_expertise":
+    if (is_outside or intent.intent == "outside_expertise") and not is_ack:
         parts.append(
             "HONESTY RULE: This is outside your real background. Say plainly 'I don't know' or "
             "'that's outside my area' in 1-2 short sentences. NEVER invent laws, treaties, "
@@ -831,11 +847,13 @@ def build_social_turn_prompt(
     # (4) OP / GENERAL THREAD (background, muted on topic switch, casual follow-up, or ack)
     op_is_casual = classify_social_intent(question).gate_professional_expertise
     mute_op = bool(
-        has_trigger
-        and (
-            is_ack
-            or (is_sub_branch and (is_topic_switched or op_is_casual))
-            or (resolved_intent.gate_professional_expertise and not op_is_casual)
+        (is_ack and (has_trigger or len(ctx.recent_exchanges) >= 2))
+        or (
+            has_trigger
+            and (
+                (is_sub_branch and (is_topic_switched or op_is_casual))
+                or (resolved_intent.gate_professional_expertise and not op_is_casual)
+            )
         )
     )
     if not mute_op:
@@ -864,17 +882,40 @@ def build_social_turn_prompt(
         state, active_topic_text, topic_key=effective_topic_key
     )
     if is_ack:
-        if explicitly_mentioned and not allow_mention_pass:
+        prior_msg = (
+            ctx.recent_exchanges[-2] if len(ctx.recent_exchanges) >= 2 else ctx.parent_message
+        )
+        replied_to_self = bool(
+            prior_msg is not None and prior_msg.author_handle == state.profile.handle
+        )
+        ack_target = (
+            "your explanation immediately above (do NOT act like you are hearing your own fact "
+            "for the first time; acknowledge their reaction naturally)"
+            if replied_to_self
+            else "the immediately preceding message above"
+        )
+        if explicitly_mentioned and allow_mention_pass:
             turn_instruction = (
-                "u/you just acknowledged the message immediately above. Reply naturally in 1 brief "
-                "sentence (or quick reaction) focused strictly on that exchange—do NOT revive "
-                "earlier side details and do NOT force a trailing question."
+                f"u/you just reacted briefly to {ack_target}. "
+                "Give one short, natural reaction connected to that specific point—or choose "
+                '"PASS" with an empty message if you have nothing meaningful to add. Never make '
+                "generic remarks about sticking around or learning together, never ask an "
+                "unrelated or forced question, and never revive earlier abandoned details."
+            )
+        elif explicitly_mentioned:
+            turn_instruction = (
+                f"u/you just reacted briefly to {ack_target}. "
+                "Give one short, natural reaction grounded directly in what was just explained—"
+                "never mention sticking around, future learning together, generic welcomes, "
+                "unrelated questions, forced conversation starters, or earlier abandoned details."
             )
         else:
             turn_instruction = (
-                'u/you just acknowledged the message immediately above. Choose "PASS" (silence) '
-                "or give one brief natural reaction to that acknowledgment—never revive earlier "
-                "abandoned details or tack on an unnecessary question."
+                f'u/you just reacted briefly to {ack_target}. Choose "PASS" '
+                "(empty message) if you have nothing meaningful to add, OR give one short natural "
+                "reaction connected to that specific exchange. Never write generic remarks about "
+                "sticking around or learning together, never ask unrelated or forced questions, "
+                "and never revive earlier abandoned details."
             )
     elif explicitly_mentioned and not allow_mention_pass:
         if resolved_intent.intent == "casual_preference":
@@ -909,7 +950,11 @@ def build_social_turn_prompt(
         )
 
     require_reply = explicitly_mentioned and not allow_mention_pass
-    if not explicitly_mentioned:
+    if is_ack and not require_reply:
+        action_choices = "REACT|REPLY|PASS" if explicitly_mentioned else "PASS|REACT|REPLY"
+    elif is_ack:
+        action_choices = "REACT|REPLY"
+    elif not explicitly_mentioned:
         action_choices = "PASS|REACT|ASK|CHALLENGE|DISAGREE|REPLY"
     elif allow_mention_pass:
         action_choices = "REPLY|ASK|CHALLENGE|DISAGREE|REACT|PASS"

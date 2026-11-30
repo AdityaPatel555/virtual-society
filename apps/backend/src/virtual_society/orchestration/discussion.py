@@ -26,6 +26,7 @@ from virtual_society.cognition.intent import (
     classify_social_intent,
     generation_params_for,
     has_technical_or_outside_markers,
+    is_acknowledgment_message,
     resolve_communication_profile,
 )
 from virtual_society.cognition.memory import (
@@ -1327,7 +1328,8 @@ class DiscussionService:
         _, is_outside = assess_domain_familiarity(
             state, effective_question, topic_key=memory_topic_key
         )
-        allow_mention_pass = bool(explicitly_mentioned and is_outside)
+        is_ack = is_acknowledgment_message(effective_question)
+        allow_mention_pass = bool(explicitly_mentioned and (is_outside or is_ack))
         social_context = build_social_context(
             question=effective_question,
             topic_key=record.topic_key,
@@ -1805,6 +1807,8 @@ class DiscussionService:
             )
         )
 
+        is_ack_turn = is_acknowledgment_message(effective_trigger)
+
         # Simultaneous multi-mention isolation: prepare all direct-mention prompts from the
         # exact same pre-reply snapshot before invoking the model for any recipient.
         direct_handles = [handle for handle, is_mentioned in scheduled if is_mentioned]
@@ -1850,7 +1854,7 @@ class DiscussionService:
                     decision = parse_social_decision(
                         raw_text,
                         author_handle=handle,
-                        force_respond_on_mention=True,
+                        force_respond_on_mention=not is_ack_turn,
                     )
                     is_empty = not decision.should_respond or not decision.reply
                     is_self_dup = bool(
@@ -1862,7 +1866,7 @@ class DiscussionService:
                             jaccard_threshold=0.72,
                         )
                     )
-                    if is_empty or is_self_dup:
+                    if (is_empty and not is_ack_turn) or is_self_dup:
                         retry_note = (
                             "Your previous draft was empty. Write a brief, natural 1-2 sentence "
                             "reply directly addressing u/you."
@@ -1904,7 +1908,7 @@ class DiscussionService:
                         decision = parse_social_decision(
                             retry_raw,
                             author_handle=handle,
-                            force_respond_on_mention=True,
+                            force_respond_on_mention=not is_ack_turn,
                         )
                 finally:
                     await self._set_typing(discussion_id, handle, False)
