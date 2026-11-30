@@ -8,7 +8,11 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
-from virtual_society.cognition.intent import normalize_topic_token, strip_mention_tokens
+from virtual_society.cognition.intent import (
+    is_acknowledgment_message,
+    normalize_topic_token,
+    strip_mention_tokens,
+)
 from virtual_society.cognition.memory import tokenize_keywords
 from virtual_society.cognition.population import INHABITANTS_BY_HANDLE, INHABITANTS_BY_ID
 from virtual_society.cognition.schemas import ConversationScope
@@ -62,6 +66,12 @@ _TOPIC_PIVOT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\boff[\s-]+topic\b", re.IGNORECASE),
     re.compile(r"\b(?:totally|completely)\s+(?:unrelated|different)\b", re.IGNORECASE),
     re.compile(r"\brandom\s+question\b", re.IGNORECASE),
+)
+
+_CONTRAST_PIVOT_PREFIX_RE = re.compile(
+    r"^(?:no[,.\s!—-]+|nope[,.\s!]+|actually[,.\s!]+|instead[,.\s!]+|"
+    r"forget\s+that|never\s+mind)",
+    re.IGNORECASE,
 )
 
 _CONVERSATIONAL_FILLER_TOKENS: frozenset[str] = frozenset(
@@ -209,6 +219,8 @@ _CONVERSATIONAL_FILLER_TOKENS: frozenset[str] = frozenset(
         "thought",
         "through",
         "time",
+        "today",
+        "tonight",
         "told",
         "too",
         "true",
@@ -221,6 +233,7 @@ _CONVERSATIONAL_FILLER_TOKENS: frozenset[str] = frozenset(
         "want",
         "was",
         "way",
+        "weekend",
         "well",
         "were",
         "which",
@@ -228,6 +241,9 @@ _CONVERSATIONAL_FILLER_TOKENS: frozenset[str] = frozenset(
         "why",
         "will",
         "without",
+        "work",
+        "worked",
+        "working",
         "would",
         "yeah",
         "yes",
@@ -460,6 +476,35 @@ def has_topic_pivot_marker(text: str) -> bool:
     return any(pattern.search(cleaned) for pattern in _TOPIC_PIVOT_PATTERNS)
 
 
+def is_divergent_topic_shift(
+    trigger_text: str,
+    prior_messages: Sequence[object],
+) -> bool:
+    """Return True when ``trigger_text`` shifts away from ``prior_messages`` cleanly."""
+    if not prior_messages:
+        return False
+    cleaned = strip_mention_tokens(trigger_text).strip()
+    if not cleaned or is_acknowledgment_message(cleaned):
+        return False
+    if any(pattern.search(cleaned) for pattern in _CONTINUATION_PATTERNS):
+        return False
+
+    query_tokens = substantive_topic_tokens(cleaned)
+    prior_tokens: set[str] = set()
+    for msg in prior_messages:
+        if getattr(msg, "phase", None) == "question":
+            continue
+        msg_content = str(getattr(msg, "content", ""))
+        if msg_content:
+            prior_tokens.update(substantive_topic_tokens(msg_content))
+
+    if query_tokens & prior_tokens:
+        return False
+    if has_topic_pivot_marker(cleaned) or _CONTRAST_PIVOT_PREFIX_RE.match(cleaned):
+        return len(query_tokens) >= 1
+    return len(query_tokens) >= 3
+
+
 def is_branch_topic_continuation(
     content: str,
     branch_messages: Sequence[GraphMessage],
@@ -472,6 +517,8 @@ def is_branch_topic_continuation(
         return True
     if has_topic_pivot_marker(cleaned):
         return False
+    if is_acknowledgment_message(cleaned):
+        return True
 
     query_tokens = substantive_topic_tokens(cleaned)
     branch_tokens: set[str] = set()
@@ -480,6 +527,12 @@ def is_branch_topic_continuation(
             continue
         branch_tokens.update(substantive_topic_tokens(msg.content))
 
+    if (
+        _CONTRAST_PIVOT_PREFIX_RE.match(cleaned)
+        and query_tokens
+        and not (query_tokens & branch_tokens)
+    ):
+        return False
     if query_tokens & branch_tokens:
         return True
     if any(pattern.search(cleaned) for pattern in _CONTINUATION_PATTERNS):
@@ -858,6 +911,7 @@ def partition_conversation_context(
     reply_to_message_id: str | None = None,
     discussion_id: str | None = None,
     include_root: bool = False,
+    trigger_text: str | None = None,
 ) -> ConversationContextPartition:
     """Split messages into main thread and active sub-branch with zero cross-branch leakage."""
     resolved_discussion_id = (
@@ -871,6 +925,7 @@ def partition_conversation_context(
     ancestors_rev: list[GraphMessage] = []
     visited_ancestors: set[str] = set()
     cursor_id = reply_to_message_id
+    active_trigger = trigger_text.strip() if trigger_text and trigger_text.strip() else ""
     for _ in range(6):
         if cursor_id is None or cursor_id in visited_ancestors:
             break
@@ -879,6 +934,14 @@ def partition_conversation_context(
         if candidate is None:
             break
         if candidate.phase != "question":
+            cand_tid = _effective_thread_id(candidate, resolved_discussion_id)
+            if (
+                active_trigger
+                and is_sub_branch
+                and cand_tid != target_thread_id
+                and is_divergent_topic_shift(active_trigger, (candidate,))
+            ):
+                break
             ancestors_rev.append(candidate)
         cursor_id = candidate.reply_to_message_id
     ancestor_messages = tuple(reversed(ancestors_rev))

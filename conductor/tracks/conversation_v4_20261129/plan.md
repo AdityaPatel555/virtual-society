@@ -15,3 +15,5 @@
   - Add V4 integration/unit tests covering `Tests A–H` and frontend tree/reply tests; run live `qwen3.5:9b` multi-turn stateful eval (`evaluation/v4_live_eval.{json,md}`).
 - [x] **Task 5 — Full verification, browser QA, Ponytail review, Figma check & final push**
   - Run full pytest/ruff/pyright + web typecheck/build/tests; verify live desktop & mobile UI in browser subagent (`flash`); check Figma quota/update; apply Ponytail simplification pass; reconcile track & push to `origin/main`.
+- [x] **Task 6 — Contextual Intelligence & Continuity Fix (Scenarios A & B)**
+  - Added acknowledgment & contrast-pivot detection, gated `PersonalProfile` tastes on non-preference acknowledgments, stopped blind `main_msgs`/unrelated-ancestor injection into sub-branches, verified assembled prompts deterministically, and evaluated live on `qwen3.5:9b`.

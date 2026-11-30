@@ -14,7 +14,15 @@ from virtual_society.cognition.graph import (
     partition_conversation_context,
     resolve_human_comment_route,
 )
+from virtual_society.cognition.intent import classify_social_intent, is_acknowledgment_message
+from virtual_society.cognition.memory import RetrievedMemory, derive_topic_key
 from virtual_society.cognition.population import AVAILABLE_HANDLES, INHABITANTS_BY_HANDLE
+from virtual_society.gateway.prompts import (
+    ThreadContextMessage,
+    _filter_memories_for_turn,
+    build_social_context,
+    build_social_turn_prompt,
+)
 from virtual_society.gateway.router import (
     ModelCallRequest,
     ProviderCallResult,
@@ -32,10 +40,12 @@ class ScriptedV4FakeRouter:
         self,
         *,
         pass_handles: set[str] | None = None,
+        initial_responses: dict[str, str] | None = None,
         mention_sequences: dict[str, list[tuple[str, str]]] | None = None,
         social_sequences: dict[str, list[tuple[str, str]]] | None = None,
     ) -> None:
         self.pass_handles = pass_handles or set()
+        self.initial_responses = dict(initial_responses or {})
         self.mention_sequences = {k: list(v) for k, v in (mention_sequences or {}).items()}
         self.social_sequences = {k: list(v) for k, v in (social_sequences or {}).items()}
         self.requests: list[ModelCallRequest] = []
@@ -44,7 +54,7 @@ class ScriptedV4FakeRouter:
         self.requests.append(request)
         handle = request.agent_handle or "unknown"
         if request.task_type == "initial_opinion":
-            text = f"INITIAL[{handle}] independent view."
+            text = self.initial_responses.get(handle, f"INITIAL[{handle}] independent view.")
         elif request.task_type == "social_turn":
             seq = self.social_sequences.get(handle)
             if seq:
@@ -379,3 +389,244 @@ def test_v4_routing_precedence_unit_cases() -> None:
     )
     assert r1.thread_id == "h1"
     assert r1.conversation_scope == "direct_mention"
+
+
+def test_scenario_a_acknowledgment_drops_stale_oat_latte_from_assembled_prompt() -> None:
+    """Scenario A: acknowledging tree-bark explanation never revives earlier oat latte detail."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = ScriptedV4FakeRouter(
+        pass_handles=set(AVAILABLE_HANDLES) - {"maya_builds"},
+        initial_responses={
+            "maya_builds": "Doing good! Just picked up cinnamon sticks for an oat latte later."
+        },
+        mention_sequences={
+            "maya_builds": [
+                ("REPLY", "Cinnamon sticks come from dried inner bark that curls into quills."),
+                ("REPLY", "Yeah, the bark curling process is surprisingly simple."),
+            ]
+        },
+    )
+    service = DiscussionService(repository=repo, model_router=fake_router, research_enabled=False)
+
+    with TestClient(create_app(discussion_service=service)) as client:
+        disc_id = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "@maya_builds hey, how are you guys today?", "visibility": "public"},
+        ).json()["id"]
+        doc1 = _wait_completed(client, disc_id, viewer_id="alice")
+        maya_greeting = next(m for m in doc1["messages"] if m["author_handle"] == "maya_builds")
+        assert "oat latte" in maya_greeting["content"].lower()
+
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "content": "my day is going good so far, how do we make cinnamon sticks?",
+                "reply_to_message_id": maya_greeting["id"],
+            },
+        ).raise_for_status()
+        doc2 = _wait_completed(client, disc_id, viewer_id="alice")
+        maya_bark = [m for m in doc2["messages"] if m["author_handle"] == "maya_builds"][-1]
+        assert "dried inner bark" in maya_bark["content"].lower()
+
+        req_before_ack = len(fake_router.requests)
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "content": "oh lol, i didn't know about that",
+                "reply_to_message_id": maya_bark["id"],
+            },
+        ).raise_for_status()
+        _wait_completed(client, disc_id, viewer_id="alice")
+
+        ack_reqs = [
+            req
+            for req in fake_router.requests[req_before_ack:]
+            if req.agent_handle == "maya_builds"
+        ]
+        assert len(ack_reqs) == 1
+        prompt_blob = "\n".join(msg.content for msg in ack_reqs[0].messages).lower()
+        assert "oat latte" not in prompt_blob
+        assert "dried inner bark" in prompt_blob
+        assert "oh lol, i didn't know about that" in prompt_blob
+        assert "do not tack on" in prompt_blob
+
+    # Direct unit verification on main-thread (unbranched) acknowledgment & memory exclusion.
+    assert is_acknowledgment_message("oh lol, i didn't know about that") is True
+    states = repo.load_cognitive_states()
+    maya_state = states[INHABITANTS_BY_HANDLE["maya_builds"].profile.agent_id]
+    stale_mem = RetrievedMemory(
+        kind="episodic",
+        memory_id=uuid4(),
+        topic_key="morning-drinks",
+        text="Talked about oat latte with cinnamon sticks.",
+        importance=0.9,
+        score=0.8,
+        created_at=datetime.now(UTC),
+    )
+    assert (
+        _filter_memories_for_turn(
+            [stale_mem],
+            query_text="oh lol, i didn't know about that",
+            intent=classify_social_intent("oh lol, i didn't know about that"),
+            is_acknowledgment=True,
+        )
+        == []
+    )
+
+    main_thread_msgs = [
+        ThreadContextMessage(
+            "maya_builds", "inhabitant", "Picked up cinnamon sticks for an oat latte."
+        ),
+        ThreadContextMessage(
+            "you", "human", "my day is going good so far, how do we make cinnamon sticks?"
+        ),
+        ThreadContextMessage(
+            "maya_builds", "inhabitant", "Cinnamon sticks are dried inner tree bark."
+        ),
+        ThreadContextMessage("you", "human", "oh lol, i didn't know about that"),
+    ]
+    ctx = build_social_context(
+        question="oh lol, i didn't know about that",
+        topic_key="cinnamon-sticks",
+        state=maya_state,
+        thread_messages=main_thread_msgs,
+    )
+    assert all("oat latte" not in m.content.lower() for m in ctx.recent_exchanges)
+    assert ctx.covered_points == ()
+    assert any("dried inner tree bark" in m.content.lower() for m in ctx.recent_exchanges)
+
+    prompt = build_social_turn_prompt(
+        question="hey, how are you guys today?",
+        topic_key="casual-greeting",
+        state=maya_state,
+        memories=(),
+        thread_messages=main_thread_msgs,
+        explicitly_mentioned=False,
+        social_context=ctx,
+        trigger_text="oh lol, i didn't know about that",
+    )
+    full_text = "\n".join(m.content for m in prompt).lower()
+    assert "oat latte" not in full_text
+    assert 'choose "pass"' in full_text
+
+
+def test_scenario_b_cross_conversation_car_tuning_never_leaks_to_maya_python() -> None:
+    """Scenario B: Carlos's hatchback/dinner branch never enters Maya's Python-project prompt."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = ScriptedV4FakeRouter(
+        pass_handles=set(AVAILABLE_HANDLES) - {"carlos_mendez", "maya_builds"},
+        initial_responses={"carlos_mendez": "Tuning my hatchback timing belt before dinner."},
+        mention_sequences={
+            "carlos_mendez": [("REPLY", "Hatchback carb and timing look solid before dinner.")],
+            "maya_builds": [
+                ("REPLY", "Nice—are you building a CLI tool or web service in Python?"),
+                ("REPLY", "FastAPI fits nicely there; watch async pool sizing early."),
+            ],
+        },
+    )
+    service = DiscussionService(repository=repo, model_router=fake_router, research_enabled=False)
+
+    # Case 1: User replies under Carlos's dinner comment OR opens bottom composer mentioning Maya.
+    with TestClient(create_app(discussion_service=service)) as client:
+        disc_id = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "question": "@carlos_mendez hey what are you working on today?",
+                "visibility": "public",
+            },
+        ).json()["id"]
+        doc1 = _wait_completed(client, disc_id, viewer_id="alice")
+        carlos_msg = next(m for m in doc1["messages"] if m["author_handle"] == "carlos_mendez")
+        assert "hatchback" in carlos_msg["content"].lower()
+
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={"content": "sounds good, enjoy dinner!", "reply_to_message_id": carlos_msg["id"]},
+        ).raise_for_status()
+        doc2 = _wait_completed(client, disc_id, viewer_id="alice")
+        dinner_msg = [m for m in doc2["messages"] if m["author_handle"] == "you"][-1]
+
+        # Test both explicit Reply under Carlos's dinner turn and unthreaded @maya_builds post.
+        req_before_python = len(fake_router.requests)
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={
+                "content": "no i am working on a python project with @maya_builds",
+                "reply_to_message_id": dinner_msg["id"],
+            },
+        ).raise_for_status()
+        doc3 = _wait_completed(client, disc_id, viewer_id="alice")
+
+        python_reqs = fake_router.requests[req_before_python:]
+        assert [req.agent_handle for req in python_reqs] == ["maya_builds"]
+        maya_prompt = "\n".join(msg.content for msg in python_reqs[0].messages).lower()
+        assert "hatchback" not in maya_prompt
+        assert "timing belt" not in maya_prompt
+        assert "dinner" not in maya_prompt
+        assert "carlos" not in maya_prompt
+        assert "python project" in maya_prompt
+        human_python = [m for m in doc3["messages"] if "python project" in m["content"].lower()][-1]
+        assert human_python["reply_to_message_id"] == dinner_msg["id"]
+
+        # Unthreaded bottom-composer @maya_builds switch also excludes Carlos completely.
+        req_before_unthreaded = len(fake_router.requests)
+        client.post(
+            f"/api/v1/discussions/{disc_id}/comments",
+            headers={"X-Viewer-Id": "alice"},
+            json={"content": "actually building a FastAPI service in Python with @maya_builds"},
+        ).raise_for_status()
+        _wait_completed(client, disc_id, viewer_id="alice")
+        unthreaded_reqs = fake_router.requests[req_before_unthreaded:]
+        assert [req.agent_handle for req in unthreaded_reqs] == ["maya_builds"]
+        unthreaded_prompt = "\n".join(m.content for m in unthreaded_reqs[0].messages).lower()
+        assert "hatchback" not in unthreaded_prompt
+        assert "carlos" not in unthreaded_prompt
+
+
+def test_relevant_sibling_context_kept_while_unrelated_excluded() -> None:
+    """Sub-branch keeps relevant main-thread messages on the same topic and drops unrelated ones."""
+    states = SQLiteSocietyRepository(":memory:").load_cognitive_states()
+    kenji_state = states[INHABITANTS_BY_HANDLE["kenji_oss"].profile.agent_id]
+    msgs = [
+        ThreadContextMessage(
+            author_handle="carlos_mendez",
+            author_type="inhabitant",
+            content="Tuning my hatchback before dinner tonight.",
+            message_id="m-car",
+            thread_id="d-main",
+        ),
+        ThreadContextMessage(
+            author_handle="maya_builds",
+            author_type="inhabitant",
+            content="Postgres lock wait queues spike during long migrations.",
+            message_id="m-pg",
+            thread_id="d-main",
+        ),
+        ThreadContextMessage(
+            author_handle="you",
+            author_type="human",
+            content="@kenji_oss how should we benchmark Postgres lock wait behavior cleanly?",
+            message_id="m-branch",
+            thread_id="branch-pg",
+        ),
+    ]
+    ctx = build_social_context(
+        question="@kenji_oss how should we benchmark Postgres lock wait behavior cleanly?",
+        topic_key="postgres-lock-wait",
+        state=kenji_state,
+        thread_messages=msgs,
+        discussion_id="d-main",
+        target_thread_id="branch-pg",
+        conversation_scope="direct_mention",
+    )
+    covered_blob = "\n".join(ctx.covered_points).lower()
+    assert "postgres lock wait queues" in covered_blob
+    assert "hatchback" not in covered_blob
+    assert "dinner" not in covered_blob
+    assert "carlos" not in derive_topic_key("@carlos_mendez hey what are you working on today?")

@@ -1146,12 +1146,18 @@ class DiscussionService:
         topic_key: str,
         intent: SocialIntentProfile | None = None,
         is_topic_switched: bool = False,
+        exclude_discussion_id: str | None = None,
     ) -> tuple[RetrievedMemory, ...]:
         if intent and intent.intent == "casual_preference":
             return ()
         gate_casual = bool(intent and intent.gate_professional_expertise)
+        episodic = (
+            [ep for ep in state.episodic_memories if ep.discussion_id != exclude_discussion_id]
+            if exclude_discussion_id
+            else state.episodic_memories
+        )
         retrieved = retrieve_relevant_memories(
-            episodic_memories=state.episodic_memories,
+            episodic_memories=episodic,
             semantic_memories=state.semantic_memories,
             query_text=query_text,
             topic_key=topic_key,
@@ -1274,6 +1280,7 @@ class DiscussionService:
             thread_id=target_thread_id,
             reply_to_message_id=reply_to_message_id,
             discussion_id=record.id,
+            trigger_text=trigger_text,
         )
         scoped_records = list(
             partition.branch_messages if partition.is_sub_branch else partition.main_messages
@@ -1315,6 +1322,7 @@ class DiscussionService:
             topic_key=memory_topic_key,
             intent=intent,
             is_topic_switched=is_topic_switched,
+            exclude_discussion_id=record.id,
         )
         _, is_outside = assess_domain_familiarity(
             state, effective_question, topic_key=memory_topic_key
@@ -1408,6 +1416,7 @@ class DiscussionService:
                 query_text=record.question,
                 topic_key=record.topic_key,
                 intent=intent,
+                exclude_discussion_id=record.id,
             )
             prompt_messages = build_initial_opinion_prompt(
                 question=record.question,

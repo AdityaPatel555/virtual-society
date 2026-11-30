@@ -496,6 +496,39 @@ def strip_mention_tokens(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+_ACKNOWLEDGMENT_PATTERN = re.compile(
+    r"^(?:(?:oh+|ah+|aha|haha|hehe|lol|wow|huh|nice|cool|neat|fair|got\s+it|gotcha|"
+    r"makes\s+sense|good\s+to\s+know|interesting|til|today\s+i\s+learned|no\s+way|really)[,!.\s]*)+"
+    r"(?:i\s+(?:didn'?t|did\s+not|never)\s+(?:know|realize|realise)(?:\s+about)?(?:\s+that)?|"
+    r"(?:that'?s|thats|this\s+is)\s+(?:so\s+|really\s+|pretty\s+)?(?:cool|interesting|neat|wild|helpful|true|fair)|"
+    r"makes\s+sense|good\s+to\s+know|got\s+it|noted|i\s+see|thank(?:s|\s+you)(?:\s+for\s+explaining)?)?"
+    r"[!.\s]*$",
+    re.IGNORECASE,
+)
+
+
+def is_acknowledgment_message(text: str) -> bool:
+    """Return True when ``text`` is a brief reactive acknowledgment without a new question."""
+    cleaned = strip_mention_tokens(text).strip()
+    if not cleaned or "?" in cleaned:
+        return False
+    words = re.findall(r"[A-Za-z0-9']+", cleaned)
+    if not words or len(words) > 12:
+        return False
+    if has_technical_or_outside_markers(cleaned) or _CONTROVERSY_PATTERN.search(cleaned):
+        return False
+    if _ACKNOWLEDGMENT_PATTERN.match(cleaned):
+        return True
+    return bool(
+        re.search(
+            r"\b(?:didn'?t|did\s+not)\s+(?:know|realize|realise)\s+(?:about\s+)?(?:that|this)\b",
+            cleaned,
+            re.IGNORECASE,
+        )
+        and len(words) <= 10
+    )
+
+
 def normalize_topic_token(token: str) -> str:
     """Normalize common English inflectional endings without conflating distinct roots."""
     return _normalize_token(token)

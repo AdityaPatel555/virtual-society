@@ -11,6 +11,8 @@ from virtual_society.cognition.graph import (
     ConversationContextPartition,
     GraphMessage,
     handle_for_author_id,
+    has_topic_pivot_marker,
+    is_divergent_topic_shift,
     is_topic_switched_from_op,
     substantive_topic_tokens,
 )
@@ -19,6 +21,7 @@ from virtual_society.cognition.intent import (
     assess_domain_familiarity,
     classify_social_intent,
     has_technical_or_outside_markers,
+    is_acknowledgment_message,
     normalize_topic_token,
     resolve_communication_profile,
 )
@@ -177,6 +180,48 @@ def _dedupe_covered_lines(
     return tuple(covered)
 
 
+def _select_immediate_ack_window(
+    messages: Sequence[ThreadContextMessage],
+) -> tuple[ThreadContextMessage, ...]:
+    """Keep only the immediate replied-to exchange when the human sends an acknowledgment."""
+    if len(messages) <= 2:
+        return tuple(messages)
+    latest = messages[-1]
+    prev = messages[-2]
+    window: list[ThreadContextMessage] = [prev, latest]
+    if len(messages) >= 3:
+        earlier = messages[-3]
+        if (
+            earlier.author_type == "human"
+            and earlier.author_handle != prev.author_handle
+            and not is_divergent_topic_shift(prev.content, (earlier,))
+        ):
+            window.insert(0, earlier)
+    return tuple(window)
+
+
+def _filter_divergent_main_history(
+    messages: Sequence[ThreadContextMessage],
+    *,
+    question: str,
+) -> list[ThreadContextMessage]:
+    """Drop unrelated earlier main-thread turns when a human turn pivots to a new subject."""
+    if len(messages) <= 1:
+        return list(messages)
+    latest = messages[-1]
+    if latest.author_type != "human":
+        return list(messages)
+    pivot_text = latest.content.strip() or question
+    if is_acknowledgment_message(pivot_text):
+        return list(messages)
+    kept: list[ThreadContextMessage] = [latest]
+    for msg in reversed(messages[:-1]):
+        if not is_divergent_topic_shift(pivot_text, (msg,)):
+            kept.append(msg)
+    kept.reverse()
+    return kept
+
+
 def build_social_context(
     *,
     question: str,
@@ -271,29 +316,42 @@ def build_social_context(
         parent_msg = None
         branch_participants = tuple(dict.fromkeys(m.author_handle for m in safe_msgs))
 
+    is_ack = is_acknowledgment_message(question)
+    active_query_tokens = substantive_topic_tokens(question)
+
     if is_sub_branch:
-        own_branch = [m for m in branch_msgs if m.author_handle == handle]
-        own_main = (
-            [m for m in main_msgs if m.author_handle == handle]
-            if not resolved_intent.gate_professional_expertise
-            else []
-        )
-        own_source = own_branch[-1] if own_branch else (own_main[-1] if own_main else None)
-        own_prior = _compact_line(own_source.content, limit=200) if own_source else None
-        own_msg_id = own_source.message_id if own_source else None
-
-        earlier_branch = branch_msgs[:-4] if len(branch_msgs) > 4 else []
-        covered_pool: list[ThreadContextMessage] = list(earlier_branch)
-        if not resolved_intent.gate_professional_expertise:
-            covered_pool.extend(main_msgs)
-        covered = _dedupe_covered_lines(covered_pool, skip_message_id=own_msg_id, limit=5)
-
-        if branch_msgs:
-            recent = tuple(branch_msgs[-4:])
-        elif parent_msg is not None:
-            recent = (parent_msg,)
+        if is_ack:
+            recent = _select_immediate_ack_window(branch_msgs)
+            if ancestor_chain:
+                ancestor_chain = _select_immediate_ack_window(ancestor_chain)
+            own_branch = [m for m in recent if m.author_handle == handle]
+            own_source = own_branch[-1] if own_branch else None
+            own_prior = _compact_line(own_source.content, limit=200) if own_source else None
+            covered = ()
         else:
-            recent = ()
+            own_branch = [m for m in branch_msgs if m.author_handle == handle]
+            own_source = own_branch[-1] if own_branch else None
+            own_prior = _compact_line(own_source.content, limit=200) if own_source else None
+            own_msg_id = own_source.message_id if own_source else None
+
+            earlier_branch = branch_msgs[:-4] if len(branch_msgs) > 4 else []
+            covered_pool: list[ThreadContextMessage] = list(earlier_branch)
+            if (
+                not resolved_intent.gate_professional_expertise
+                and not has_topic_pivot_marker(question)
+                and active_query_tokens
+            ):
+                for main_msg in main_msgs:
+                    if substantive_topic_tokens(main_msg.content) & active_query_tokens:
+                        covered_pool.append(main_msg)
+            covered = _dedupe_covered_lines(covered_pool, skip_message_id=own_msg_id, limit=5)
+
+            if branch_msgs:
+                recent = tuple(branch_msgs[-4:])
+            elif parent_msg is not None:
+                recent = (parent_msg,)
+            else:
+                recent = ()
 
         speaker_pool = list(branch_participants)
         for h in addressed_handles:
@@ -301,18 +359,29 @@ def build_social_context(
                 speaker_pool.append(h)
         rel_cues = format_relationship_cues(state, speaker_pool, max_items=3)
     else:
-        own_indices = [i for i, msg in enumerate(main_msgs) if msg.author_handle == handle]
-        own_prior = (
-            _compact_line(main_msgs[own_indices[-1]].content, limit=200) if own_indices else None
-        )
-        earlier_messages = main_msgs[:-4] if len(main_msgs) > 4 else ()
-        covered = _dedupe_covered_lines(
-            earlier_messages,
-            skip_index=own_indices[-1] if own_indices else None,
-            limit=5,
-        )
-        recent = tuple(main_msgs[-4:])
-        speakers = [msg.author_handle for msg in main_msgs]
+        focused_main = _filter_divergent_main_history(main_msgs, question=question)
+        if is_ack:
+            recent = _select_immediate_ack_window(focused_main)
+            if ancestor_chain:
+                ancestor_chain = _select_immediate_ack_window(ancestor_chain)
+            own_recent = [m for m in recent if m.author_handle == handle]
+            own_prior = _compact_line(own_recent[-1].content, limit=200) if own_recent else None
+            covered = ()
+        else:
+            own_indices = [i for i, msg in enumerate(focused_main) if msg.author_handle == handle]
+            own_prior = (
+                _compact_line(focused_main[own_indices[-1]].content, limit=200)
+                if own_indices
+                else None
+            )
+            earlier_messages = focused_main[:-4] if len(focused_main) > 4 else ()
+            covered = _dedupe_covered_lines(
+                earlier_messages,
+                skip_index=own_indices[-1] if own_indices else None,
+                limit=5,
+            )
+            recent = tuple(focused_main[-4:])
+        speakers = [msg.author_handle for msg in (recent if is_ack else focused_main)]
         rel_cues = format_relationship_cues(state, speakers, max_items=3)
 
     return SocialContextSummary(
@@ -368,14 +437,20 @@ def _communication_cues(
     intent: SocialIntentProfile,
     *,
     is_outside: bool = False,
+    is_ack: bool = False,
 ) -> str:
     comm = resolve_communication_profile(state)
     cues: list[str] = [comm.rhythm_note]
     if comm.directness >= 0.80:
         cues.append("Direct, zero fluff.")
-    if comm.disagreement_comfort >= 0.78 and not intent.is_light_social and not is_outside:
+    if (
+        comm.disagreement_comfort >= 0.78
+        and not intent.is_light_social
+        and not is_outside
+        and not is_ack
+    ):
         cues.append("Push back plainly when you disagree instead of polite agreement.")
-    if comm.questioning_tendency <= 0.35 or intent.is_light_social or is_outside:
+    if comm.questioning_tendency <= 0.35 or intent.is_light_social or is_outside or is_ack:
         cues.append("Do not tack on trailing questions.")
     if comm.humor_tendency >= 0.55 and intent.intent in {
         "casual_greeting",
@@ -406,9 +481,10 @@ def _filter_memories_for_turn(
     query_text: str,
     intent: SocialIntentProfile,
     is_topic_switched: bool = False,
+    is_acknowledgment: bool = False,
 ) -> list[RetrievedMemory]:
-    """Gate memories by topic overlap and keep technical memories out of casual turns."""
-    if not memories or intent.intent == "casual_preference":
+    """Gate memories by topic overlap and keep technical/stale memories out of casual/ack turns."""
+    if not memories or intent.intent == "casual_preference" or is_acknowledgment:
         return []
     if not (intent.gate_professional_expertise or is_topic_switched):
         return list(memories)
@@ -436,6 +512,8 @@ def _format_identity_block(
     memories: Sequence[RetrievedMemory],
     intent: SocialIntentProfile,
     include_memories: bool = True,
+    has_trigger: bool = False,
+    is_ack: bool = False,
 ) -> str:
     profile = state.profile
     voice = profile.voice
@@ -452,18 +530,18 @@ def _format_identity_block(
         identity_line,
         (
             f"Voice: {voice.formality} register | "
-            f"{_communication_cues(state, intent, is_outside=is_outside)}"
+            f"{_communication_cues(state, intent, is_outside=is_outside, is_ack=is_ack)}"
         ),
         f"Length: {length_cue}.",
     ]
 
     emo_note = _emotion_cue(state)
-    if emo_note and not intent.is_light_social:
+    if emo_note and not intent.is_light_social and not is_ack:
         parts.append(f"Mood: {emo_note}.")
 
     if intent.gate_professional_expertise:
         comm = resolve_communication_profile(state)
-        if intent.activate_personal_context:
+        if intent.activate_personal_context and not is_ack and intent.intent != "humorous_remark":
             personal = resolve_personal_profile(state)
             if intent.intent == "casual_preference":
                 parts.append(f"Personal preference: {personal.pet_preference}")
@@ -476,7 +554,7 @@ def _format_identity_block(
                     "CASUAL TOPIC RULE: Answer naturally from personal taste or everyday life. "
                     "Do NOT bring up your job, coding, software, or professional expertise."
                 )
-            else:
+            elif not has_trigger:
                 parts.append(
                     f"Everyday tastes: {', '.join(personal.everyday_tastes[:2])}; "
                     f"Hobbies: {', '.join(personal.hobbies[:2])}."
@@ -665,12 +743,19 @@ def build_social_turn_prompt(
     has_trigger = bool(
         trigger_text and trigger_text.strip() and trigger_text.strip() != question.strip()
     )
+    is_ack = is_acknowledgment_message(active_topic_text)
     is_topic_switched = bool(
         has_trigger
-        and is_topic_switched_from_op(
-            active_topic_text,
-            question,
-            branch_messages=ctx.recent_exchanges,
+        and (
+            is_topic_switched_from_op(
+                active_topic_text,
+                question,
+                branch_messages=ctx.recent_exchanges,
+            )
+            or is_divergent_topic_shift(
+                active_topic_text,
+                [ThreadContextMessage("you", "human", question, "question")],
+            )
         )
     )
     effective_topic_key = (
@@ -685,6 +770,8 @@ def build_social_turn_prompt(
         memories=(),
         intent=resolved_intent,
         include_memories=False,
+        has_trigger=has_trigger,
+        is_ack=is_ack,
     )
 
     sections: list[str] = []
@@ -735,18 +822,19 @@ def build_social_turn_prompt(
         sections.append(f"Public relationship context:\n{rel_block}")
 
     # (3) OWN PRIOR COMMENT (DO NOT REPEAT OR BOUNCE SAME QUESTION BACK)
-    if ctx.own_prior_comment:
+    if ctx.own_prior_comment and not is_ack:
         sections.append(
             "Your earlier comment (do NOT repeat, rephrase, or bounce the same question back):\n"
             f"- {ctx.own_prior_comment}"
         )
 
-    # (4) OP / GENERAL THREAD (background, muted on topic switch or casual follow-up)
+    # (4) OP / GENERAL THREAD (background, muted on topic switch, casual follow-up, or ack)
     op_is_casual = classify_social_intent(question).gate_professional_expertise
     mute_op = bool(
         has_trigger
         and (
-            (is_sub_branch and is_topic_switched)
+            is_ack
+            or (is_sub_branch and (is_topic_switched or op_is_casual))
             or (resolved_intent.gate_professional_expertise and not op_is_casual)
         )
     )
@@ -757,21 +845,38 @@ def build_social_turn_prompt(
             covered_block = "\n".join(f"- {pt}" for pt in ctx.covered_points)
             sections.append(f"Points already made in thread (do NOT repeat):\n{covered_block}")
 
-    # (5) RELEVANT PUBLIC MEMORIES (topic/overlap-gated; zero tech memories on casual/switched)
+    # (5) RELEVANT PUBLIC MEMORIES (topic/overlap-gated; zero tech/stale memories on casual/acks)
     visible_memories = _filter_memories_for_turn(
         memories,
         query_text=active_topic_text,
         intent=resolved_intent,
         is_topic_switched=is_topic_switched,
+        is_acknowledgment=is_ack,
     )
     if visible_memories:
         mem_lines = "\n".join(f"  - [{mem.topic_key}] {mem.text}" for mem in visible_memories)
-        sections.append(f"Relevant public memories you recall:\n{mem_lines}")
+        sections.append(
+            "Relevant public memories you recall (your own past public discussions — use ONLY if "
+            f"directly helpful here; never force old details in):\n{mem_lines}"
+        )
 
     fam_score, is_outside = assess_domain_familiarity(
         state, active_topic_text, topic_key=effective_topic_key
     )
-    if explicitly_mentioned and not allow_mention_pass:
+    if is_ack:
+        if explicitly_mentioned and not allow_mention_pass:
+            turn_instruction = (
+                "u/you just acknowledged the message immediately above. Reply naturally in 1 brief "
+                "sentence (or quick reaction) focused strictly on that exchange—do NOT revive "
+                "earlier side details and do NOT force a trailing question."
+            )
+        else:
+            turn_instruction = (
+                'u/you just acknowledged the message immediately above. Choose "PASS" (silence) '
+                "or give one brief natural reaction to that acknowledgment—never revive earlier "
+                "abandoned details or tack on an unnecessary question."
+            )
+    elif explicitly_mentioned and not allow_mention_pass:
         if resolved_intent.intent == "casual_preference":
             turn_instruction = (
                 "u/you directly @mentioned you with a casual personal question. Reply in 1-2 "

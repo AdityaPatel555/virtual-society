@@ -177,8 +177,9 @@ def tokenize_keywords(text: str) -> list[str]:
 
 
 def derive_topic_key(question: str) -> str:
-    """Derive a stable, compact topic key from a user question."""
-    tokens = tokenize_keywords(question)
+    """Derive a stable, compact topic key from a user question (excluding @mentions)."""
+    mentionless = re.sub(r"@(?:u/)?[A-Za-z0-9_]+", " ", question)
+    tokens = tokenize_keywords(mentionless)
     ai_edu_markers = {"ai", "generative", "programming", "universities", "students", "introductory"}
     if len(set(tokens) & ai_edu_markers) >= 3:
         return "ai-in-introductory-programming"
