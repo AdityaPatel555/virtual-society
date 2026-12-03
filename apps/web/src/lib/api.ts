@@ -4,6 +4,7 @@ import type {
   DiscussionMessage,
   DiscussionStatus,
   DiscussionVisibility,
+  InhabitantListResponse,
   ProvidersStatus,
 } from "./types.ts";
 import { getOrCreateViewerId } from "./viewer.ts";
@@ -90,6 +91,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function getProvidersStatus(): Promise<ProvidersStatus> {
   return apiFetch<ProvidersStatus>("/api/v1/providers/status");
+}
+
+export function listInhabitants(): Promise<InhabitantListResponse> {
+  return apiFetch<InhabitantListResponse>("/api/v1/inhabitants");
 }
 
 export function listDiscussions(): Promise<DiscussionListResponse> {

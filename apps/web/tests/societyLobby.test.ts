@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { getProvidersStatus, listRecentPublicDiscussions } from "../src/lib/api.ts";
+import {
+  getProvidersStatus,
+  listInhabitants,
+  listRecentPublicDiscussions,
+} from "../src/lib/api.ts";
 import { formatCommentCount } from "../src/lib/format.ts";
+import {
+  findInhabitantByHandle,
+  formatCommunicationMeta,
+  formatEpistemicStyle,
+} from "../src/lib/inhabitants.ts";
 import { deriveProviderReadiness } from "../src/lib/readiness.ts";
-import type { ProvidersStatus } from "../src/lib/types.ts";
+import type { InhabitantProfile, ProvidersStatus } from "../src/lib/types.ts";
 
 function makeProviderStatus(overrides: Partial<ProvidersStatus> = {}): ProvidersStatus {
   return {
@@ -201,5 +210,77 @@ describe("Society Lobby helpers and recent-public API client", () => {
     assert.equal(checkFailed.kind, "check_failed");
     assert.doesNotMatch(checkFailed.title ?? "", /Ollama is not running/i);
     assert.equal(checkFailed.showCheckAgain, true);
+  });
+
+  it("fetches /api/v1/inhabitants and formats inhabitant profile summaries accurately", async () => {
+    const sampleInhabitants: InhabitantProfile[] = [
+      {
+        handle: "maya_builds",
+        display_name: "Maya Deshmukh",
+        occupation: "Self-taught full-stack developer and career-changer mentor",
+        is_synthetic_ai: true,
+        expertise: ["web application debugging", "developer onboarding"],
+        interests: ["adult technical education"],
+        core_values: ["accessible entry points"],
+        knowledge_gaps: ["formal curriculum accreditation"],
+        communication_style: {
+          formality: "conversational",
+          typical_length: "medium",
+          rhythm_note: "Warm, encouraging, grounds points in beginner moments.",
+          epistemic_style: "lived_experience",
+        },
+      },
+      {
+        handle: "tessa_k_ops",
+        display_name: "Tessa Kowalski",
+        occupation: "Site reliability engineer",
+        is_synthetic_ai: true,
+        expertise: ["incident response", "capacity planning"],
+        interests: ["postmortem engineering"],
+        core_values: ["operational clarity"],
+        knowledge_gaps: ["early childhood pedagogy"],
+        communication_style: {
+          formality: "terse",
+          typical_length: "terse",
+          rhythm_note: "Blunt, one or two crisp sentences, zero small talk or filler.",
+          epistemic_style: "empirical_evidence",
+        },
+      },
+    ];
+
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      requestedUrls.push(String(input));
+      return new Response(JSON.stringify({ items: sampleInhabitants }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const res = await listInhabitants();
+      assert.ok(requestedUrls[0]?.endsWith("/api/v1/inhabitants"));
+      assert.equal(res.items.length, 2);
+      assert.equal(res.items[0]?.display_name, "Maya Deshmukh");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    assert.equal(formatEpistemicStyle("empirical_evidence"), "Empirical evidence");
+    assert.equal(formatEpistemicStyle("first_principles"), "First principles");
+    assert.equal(formatEpistemicStyle("custom_style"), "Custom style");
+
+    assert.equal(
+      formatCommunicationMeta(sampleInhabitants[0]!.communication_style),
+      "Conversational · medium replies · Lived experience",
+    );
+
+    assert.equal(
+      findInhabitantByHandle(sampleInhabitants, "tessa_k_ops")?.display_name,
+      "Tessa Kowalski",
+    );
+    assert.equal(findInhabitantByHandle(sampleInhabitants, "missing"), null);
+    assert.equal(findInhabitantByHandle(sampleInhabitants, null), null);
   });
 });

@@ -72,6 +72,29 @@ export interface ProvidersStatus {
   cloud_private_allowed?: boolean;
 }
 
+export interface InhabitantCommunicationStyle {
+  formality: string;
+  typical_length: string;
+  rhythm_note: string;
+  epistemic_style: string;
+}
+
+export interface InhabitantProfile {
+  handle: string;
+  display_name: string;
+  occupation: string;
+  is_synthetic_ai: true;
+  expertise: string[];
+  interests: string[];
+  core_values: string[];
+  knowledge_gaps: string[];
+  communication_style: InhabitantCommunicationStyle;
+}
+
+export interface InhabitantListResponse {
+  items: InhabitantProfile[];
+}
+
 export interface TypingEventPayload {
   handle: string;
   is_typing: boolean;

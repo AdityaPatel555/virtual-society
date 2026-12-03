@@ -708,3 +708,78 @@ def test_providers_status_endpoint_reports_exact_local_model_readiness_without_s
         assert body["cloud_private_allowed"] is False
         assert body["zero_cost_enforced"] is True
         assert "super-secret" not in resp.text
+
+
+def test_inhabitants_directory_returns_all_ten_public_profiles_without_internal_leakage() -> None:
+    """GET /api/v1/inhabitants exposes all 10 canonical public profiles without prompts/secrets."""
+    repo = SQLiteSocietyRepository(":memory:")
+    service = DiscussionService(
+        repository=repo,
+        model_router=DeterministicFakeRouter(),
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/inhabitants")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert list(body.keys()) == ["items"]
+        items = body["items"]
+        assert len(items) == 10
+
+        handles = [item["handle"] for item in items]
+        assert len(set(handles)) == 10
+        assert handles == list(AVAILABLE_HANDLES)
+
+        expected_keys = {
+            "handle",
+            "display_name",
+            "occupation",
+            "is_synthetic_ai",
+            "expertise",
+            "interests",
+            "core_values",
+            "knowledge_gaps",
+            "communication_style",
+        }
+        forbidden_keys = {
+            "agent_id",
+            "world_id",
+            "voice_examples",
+            "rhetorical_habits",
+            "misconceptions",
+            "initial_opinion",
+            "beliefs",
+            "episodic_memories",
+            "semantic_memories",
+            "relationships",
+            "baseline_emotion",
+            "stubbornness",
+            "reactance",
+            "system_prompt",
+        }
+
+        for item in items:
+            assert set(item.keys()) == expected_keys
+            assert forbidden_keys.isdisjoint(item.keys())
+            assert item["is_synthetic_ai"] is True
+            assert isinstance(item["display_name"], str) and item["display_name"]
+            assert isinstance(item["occupation"], str) and item["occupation"]
+            assert len(item["expertise"]) >= 1
+            assert len(item["interests"]) >= 1
+            assert len(item["core_values"]) >= 1
+            assert len(item["knowledge_gaps"]) >= 1
+            comm = item["communication_style"]
+            assert set(comm.keys()) == {
+                "formality",
+                "typical_length",
+                "rhythm_note",
+                "epistemic_style",
+            }
+            assert comm["rhythm_note"]
+
+        # Verify distinct canonical data for Maya and Tessa.
+        by_handle = {item["handle"]: item for item in items}
+        assert by_handle["maya_builds"]["display_name"] == "Maya Deshmukh"
+        assert by_handle["tessa_k_ops"]["communication_style"]["typical_length"] == "terse"

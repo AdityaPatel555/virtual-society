@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { IconHistory } from "../components/Icons";
+import { InhabitantsDrawer } from "../components/InhabitantsDrawer";
 import {
   createDiscussion,
   getProvidersStatus,
@@ -104,6 +105,7 @@ export function HomePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [inhabitantsOpen, setInhabitantsOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const {
@@ -190,14 +192,24 @@ export function HomePage() {
             Virtual Society
           </span>
 
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            aria-label="Open discussion history"
-            className="rounded-xl p-2 text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
-          >
-            <IconHistory className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInhabitantsOpen(true)}
+              aria-label="Open inhabitants directory"
+              className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+            >
+              Inhabitants
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              aria-label="Open discussion history"
+              className="rounded-xl p-2 text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+            >
+              <IconHistory className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -474,6 +486,11 @@ export function HomePage() {
             params: { discussionId },
           });
         }}
+      />
+
+      <InhabitantsDrawer
+        open={inhabitantsOpen}
+        onClose={() => setInhabitantsOpen(false)}
       />
     </div>
   );

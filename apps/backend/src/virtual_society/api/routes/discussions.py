@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from virtual_society.cognition.population import AVAILABLE_HANDLES
+from virtual_society.cognition.population import AVAILABLE_HANDLES, INHABITANTS
 from virtual_society.cognition.schemas import ConversationScope
 from virtual_society.orchestration.discussion import DiscussionService
 from virtual_society.persistence.repository import (
@@ -130,6 +130,29 @@ class ProviderStatusOut(_APISchema):
     cloud_private_allowed: bool = False
 
 
+class InhabitantCommunicationOut(_APISchema):
+    formality: str
+    typical_length: str
+    rhythm_note: str
+    epistemic_style: str
+
+
+class InhabitantProfileOut(_APISchema):
+    handle: str
+    display_name: str
+    occupation: str
+    is_synthetic_ai: Literal[True] = True
+    expertise: list[str]
+    interests: list[str]
+    core_values: list[str]
+    knowledge_gaps: list[str]
+    communication_style: InhabitantCommunicationOut
+
+
+class InhabitantListOut(_APISchema):
+    items: list[InhabitantProfileOut]
+
+
 def get_discussion_service(request: Request) -> DiscussionService:
     """Resolve the active ``DiscussionService`` from ``app.state`` lazily."""
     service = getattr(request.app.state, "discussion_service", None)
@@ -238,6 +261,32 @@ async def get_providers_status(request: Request) -> ProviderStatusOut:
         configured_local_model=configured_local_model,
         configured_local_model_available=configured_local_model_available,
         cloud_private_allowed=snap.cloud_private_allowed,
+    )
+
+
+@router.get("/inhabitants", response_model=InhabitantListOut)
+async def list_inhabitants() -> InhabitantListOut:
+    """Return read-only public profiles for the ten canonical fictional inhabitants."""
+    return InhabitantListOut(
+        items=[
+            InhabitantProfileOut(
+                handle=defn.profile.handle,
+                display_name=defn.profile.display_name,
+                occupation=defn.profile.occupation,
+                is_synthetic_ai=True,
+                expertise=list(defn.profile.expertise),
+                interests=list(defn.profile.interests),
+                core_values=list(defn.profile.core_values),
+                knowledge_gaps=list(defn.profile.knowledge_gaps),
+                communication_style=InhabitantCommunicationOut(
+                    formality=defn.profile.voice.formality,
+                    typical_length=defn.communication.typical_length_band,
+                    rhythm_note=defn.communication.rhythm_note,
+                    epistemic_style=defn.personality.epistemic_style,
+                ),
+            )
+            for defn in INHABITANTS
+        ]
     )
 
 
