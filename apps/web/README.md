@@ -27,6 +27,10 @@ Run from `apps/web/` (or prefix with `pnpm --dir apps/web` from the repository r
   ```powershell
   pnpm typecheck
   ```
+- **Run frontend unit tests:**
+  ```powershell
+  pnpm test
+  ```
 - **Build production bundle:**
   ```powershell
   pnpm build

@@ -21,11 +21,11 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Surface model/Ollama readiness in `HomePage.tsx`
   - [x] Add frontend unit tests for provider readiness status formatting/states.
   - [x] Query `getProvidersStatus()` in `HomePage.tsx` and render an unobtrusive warning/setup banner when no local or free cloud model is available.
-- [ ] Task: Wire frontend unit tests into `package.json` and GitHub Actions CI
-  - [ ] Add `"test"` script in `apps/web/package.json` running all `apps/web/tests/*.test.ts`.
-  - [ ] Add `pnpm test` step to `.github/workflows/ci.yml`.
-- [ ] Task: Milestone A Verification & Checkpoint
-  - [ ] Run full backend and frontend verification gates, commit, and push Milestone A.
+- [x] Task: Wire frontend unit tests into `package.json` and GitHub Actions CI
+  - [x] Add `"test"` script in `apps/web/package.json` running all `apps/web/tests/*.test.ts`.
+  - [x] Add `pnpm test` step to `.github/workflows/ci.yml`.
+- [x] Task: Milestone A Verification & Checkpoint
+  - [x] Run full backend and frontend verification gates, commit, and push Milestone A.
 
 ---
 

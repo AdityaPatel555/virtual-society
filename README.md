@@ -247,8 +247,8 @@ Focused integration tests cover V3 routing/privacy and V4 multi-turn continuity,
 
 ```powershell
 pnpm --dir apps/web typecheck
+pnpm --dir apps/web test
 pnpm --dir apps/web build
-node --experimental-strip-types --test apps/web/tests/minimalClient.test.ts apps/web/tests/commentTree.test.ts
 ```
 
 Live model benchmarks and stateful evaluation harnesses are documented in [v4_model_benchmark.md](apps/backend/evaluation/v4_model_benchmark.md) and [v4_live_eval.md](apps/backend/evaluation/v4_live_eval.md).
