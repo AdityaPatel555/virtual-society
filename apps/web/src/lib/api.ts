@@ -7,6 +7,12 @@ import type {
   InhabitantListResponse,
   ProvidersStatus,
 } from "./types.ts";
+import {
+  buildDiscussionExportFilename,
+  getExportMimeType,
+  parseContentDispositionFilename,
+  type DiscussionExportFormat,
+} from "./export.ts";
 import { getOrCreateViewerId } from "./viewer.ts";
 
 export class ApiError extends Error {
@@ -173,6 +179,39 @@ export function deleteDiscussion(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/discussions/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export async function exportDiscussion(
+  id: string,
+  format: DiscussionExportFormat,
+  questionHint: string = "discussion",
+): Promise<{ filename: string; content: string; mimeType: string }> {
+  const viewerId = getOrCreateViewerId();
+  const response = await fetch(
+    buildApiUrl(
+      `/api/v1/discussions/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
+    ),
+    {
+      method: "GET",
+      headers: {
+        "X-Viewer-Id": viewerId,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readErrorMessage(response));
+  }
+
+  const content = await response.text();
+  const headerFilename = parseContentDispositionFilename(
+    response.headers.get("Content-Disposition"),
+  );
+  return {
+    filename: headerFilename ?? buildDiscussionExportFilename(questionHint, id, format),
+    content,
+    mimeType: getExportMimeType(format),
+  };
 }
 
 export interface EventSourceLike {

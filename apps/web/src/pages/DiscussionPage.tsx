@@ -5,12 +5,15 @@ import { IconHistory, IconSend, IconStop } from "../components/Icons";
 import { MentionSuggestionsList } from "../components/MentionSuggestionsList";
 import {
   ApiError,
+  exportDiscussion,
   getDiscussion,
   postComment,
   resumeDiscussion,
   stopDiscussion,
   subscribeToDiscussionStream,
 } from "../lib/api";
+import { downloadTextFile } from "../lib/download";
+import type { DiscussionExportFormat } from "../lib/export";
 import {
   buildCommentTree,
   createDiscussionStreamSession,
@@ -147,6 +150,12 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
   const [isSending, setIsSending] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [exportingFormat, setExportingFormat] =
+    useState<DiscussionExportFormat | null>(null);
+  const [exportFeedback, setExportFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [connectionState, setConnectionState] = useState<StreamConnectionState>(
     INITIAL_CONNECTION_STATE,
   );
@@ -168,6 +177,7 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
     setStreamState(null);
     setReplyTarget(null);
     setCollapsedIds({});
+    setExportFeedback(null);
     setConnectionState(INITIAL_CONNECTION_STATE);
     lastEventIdRef.current = null;
     isNearBottomRef.current = true;
@@ -422,6 +432,36 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
     }
   }
 
+  async function handleExport(format: DiscussionExportFormat) {
+    if (!discussion || exportingFormat !== null) {
+      return;
+    }
+    setExportingFormat(format);
+    setExportFeedback(null);
+    try {
+      const exported = await exportDiscussion(
+        discussion.id,
+        format,
+        discussion.question,
+      );
+      downloadTextFile(exported.filename, exported.content, exported.mimeType);
+      setExportFeedback({
+        kind: "success",
+        text: `Downloaded ${exported.filename}`,
+      });
+    } catch (error) {
+      setExportFeedback({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not export discussion.",
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-bg-primary text-text-primary">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border-subtle bg-bg-primary px-5 py-3.5">
@@ -460,10 +500,43 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
         ) : (
           <>
             <section aria-label="Original post">
-              <p className="text-xs text-text-secondary">
-                u/you · {formatRelativeTime(discussion.created_at)} ·{" "}
-                {formatVisibilityLabel(discussion.visibility)}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-text-secondary">
+                  u/you · {formatRelativeTime(discussion.created_at)} ·{" "}
+                  {formatVisibilityLabel(discussion.visibility)}
+                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={exportingFormat !== null}
+                    onClick={() => void handleExport("md")}
+                    aria-label="Export discussion as Markdown"
+                    className="rounded-lg border border-border-subtle px-2.5 py-1 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-50"
+                  >
+                    {exportingFormat === "md" ? "Exporting..." : "Export .md"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingFormat !== null}
+                    onClick={() => void handleExport("json")}
+                    aria-label="Export discussion as JSON"
+                    className="rounded-lg border border-border-subtle px-2.5 py-1 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-50"
+                  >
+                    {exportingFormat === "json" ? "Exporting..." : "Export .json"}
+                  </button>
+                </div>
+              </div>
+
+              {exportFeedback ? (
+                <p
+                  role={exportFeedback.kind === "error" ? "alert" : "status"}
+                  className="mt-1.5 text-xs text-text-muted"
+                >
+                  {exportFeedback.text}
+                </p>
+              ) : null}
+
               <div className="mt-2 rounded-2xl border border-border-subtle bg-surface-elevated px-4 py-3.5">
                 <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-text-primary">
                   {discussion.question}

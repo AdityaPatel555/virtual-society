@@ -997,3 +997,156 @@ def test_viewer_identity_restoration_preserves_private_and_public_boundaries() -
             headers={"X-Viewer-Id": "identity-v1-alpha"},
         ).json()["items"]
         assert {item["id"] for item in restored_history} == {priv_id, pub_id}
+
+
+def test_export_discussion_markdown_json_threading_unicode_and_privacy() -> None:
+    """Export returns clean Markdown/JSON, preserves nesting & Unicode, and enforces auth."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(delay_seconds=0.0)
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+    secret_owner_id = "secret-owner-key-991"
+
+    with TestClient(app) as client:
+        # 1. Missing discussion and invalid format handling.
+        assert (
+            client.get(
+                "/api/v1/discussions/missing-disc/export?format=md",
+                headers={"X-Viewer-Id": secret_owner_id},
+            ).status_code
+            == 404
+        )
+
+        # 2. Private discussion with Unicode and special characters + nested human reply.
+        unicode_question = "Café & ñ — α/β > <script>alert(1)</script>?"
+        priv_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": secret_owner_id},
+            json={"question": unicode_question, "visibility": "private"},
+        )
+        assert priv_resp.status_code == 201
+        priv_id = priv_resp.json()["id"]
+        completed = _wait_for_status(
+            client,
+            priv_id,
+            viewer_id=secret_owner_id,
+            targets={"completed"},
+        )
+
+        assert (
+            client.get(
+                f"/api/v1/discussions/{priv_id}/export?format=xml",
+                headers={"X-Viewer-Id": secret_owner_id},
+            ).status_code
+            == 422
+        )
+
+        # Unauthorized viewer receives 403 for private export (both md and json).
+        for fmt in ("md", "json"):
+            denied = client.get(
+                f"/api/v1/discussions/{priv_id}/export?format={fmt}",
+                headers={"X-Viewer-Id": "intruder-bob"},
+            )
+            assert denied.status_code == 403
+
+        # Add a nested reply targeting the first inhabitant message.
+        first_inhabitant = next(
+            m for m in completed["messages"] if m["author_type"] == "inhabitant"
+        )
+        reply_resp = client.post(
+            f"/api/v1/discussions/{priv_id}/comments",
+            headers={"X-Viewer-Id": secret_owner_id},
+            json={
+                "content": "@maya_builds Nested follow-up with Ünicode 💡",
+                "reply_to_message_id": first_inhabitant["id"],
+            },
+        )
+        assert reply_resp.status_code == 201
+        nested_reply_id = reply_resp.json()["id"]
+        _wait_for_status(
+            client,
+            priv_id,
+            viewer_id=secret_owner_id,
+            targets={"completed"},
+        )
+
+        # Owner exports JSON -> check structure, ordering, parent/reply IDs, Unicode, no secrets.
+        json_resp = client.get(
+            f"/api/v1/discussions/{priv_id}/export?format=json",
+            headers={"X-Viewer-Id": secret_owner_id},
+        )
+        assert json_resp.status_code == 200
+        assert json_resp.headers["content-type"].startswith("application/json")
+        assert json_resp.headers["content-disposition"].startswith('attachment; filename="')
+        assert json_resp.headers["content-disposition"].endswith('.json"')
+
+        exported_json = json_resp.json()
+        assert exported_json["export_version"] == 1
+        assert exported_json["discussion"]["id"] == priv_id
+        assert exported_json["discussion"]["question"] == unicode_question
+        assert exported_json["discussion"]["visibility"] == "private"
+        assert exported_json["discussion"]["status"] == "completed"
+        seqs = [m["sequence_number"] for m in exported_json["messages"]]
+        assert seqs == sorted(seqs)
+        by_id = {m["id"]: m for m in exported_json["messages"]}
+        assert by_id[nested_reply_id]["reply_to_message_id"] == first_inhabitant["id"]
+        assert "Ünicode 💡" in by_id[nested_reply_id]["content"]
+
+        # Verify zero internal leakage in JSON export.
+        raw_json_text = json_resp.text
+        for forbidden_substr in (
+            secret_owner_id,
+            "execution_state",
+            "system_prompt",
+            "addressed_agent_ids",
+            "recipient_agent_ids",
+            "creator_id",
+        ):
+            assert forbidden_substr not in raw_json_text
+
+        # Owner exports Markdown -> readable hierarchy, parent note, Unicode, no secrets.
+        md_resp = client.get(
+            f"/api/v1/discussions/{priv_id}/export?format=md",
+            headers={"X-Viewer-Id": secret_owner_id},
+        )
+        assert md_resp.status_code == 200
+        assert md_resp.headers["content-type"].startswith("text/markdown")
+        assert md_resp.headers["content-disposition"].endswith('.md"')
+        md_text = md_resp.text
+        assert f"# {unicode_question}" in md_text
+        assert "## Opening Question" in md_text
+        assert "## Conversation" in md_text
+        assert f"(replying to `@{first_inhabitant['author_handle']}`)" in md_text
+        assert "Ünicode 💡" in md_text
+        for forbidden_substr in (secret_owner_id, "system_prompt", "execution_state"):
+            assert forbidden_substr not in md_text
+
+        # 3. Public empty discussion exports cleanly for any viewer.
+        fake_router.fail_with_unavailable = True
+        empty_pub = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": secret_owner_id},
+            json={"question": "Empty public prompt", "visibility": "public"},
+        )
+        assert empty_pub.status_code == 201
+        empty_id = empty_pub.json()["id"]
+        _wait_for_status(client, empty_id, viewer_id=secret_owner_id, targets={"paused_no_model"})
+
+        pub_md = client.get(
+            f"/api/v1/discussions/{empty_id}/export?format=md",
+            headers={"X-Viewer-Id": "another-reader"},
+        )
+        assert pub_md.status_code == 200
+        assert "_No responses yet._" in pub_md.text
+
+        pub_json = client.get(
+            f"/api/v1/discussions/{empty_id}/export?format=json",
+            headers={"X-Viewer-Id": "another-reader"},
+        )
+        assert pub_json.status_code == 200
+        assert pub_json.json()["discussion"]["status"] == "paused_no_model"
+        assert len(pub_json.json()["messages"]) == 1

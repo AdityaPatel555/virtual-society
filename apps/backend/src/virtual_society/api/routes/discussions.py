@@ -8,6 +8,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from virtual_society.api.export import (
+    build_export_filename,
+    format_discussion_json,
+    format_discussion_markdown,
+    normalize_export_format,
+)
 from virtual_society.cognition.population import AVAILABLE_HANDLES, INHABITANTS
 from virtual_society.cognition.schemas import ConversationScope
 from virtual_society.orchestration.discussion import DiscussionService
@@ -372,6 +378,41 @@ async def get_discussion(
         raise _map_repo_error(exc) from exc
     last_seq = service.get_last_event_seq(discussion_id)
     return _to_discussion_out(record, last_event_seq=last_seq)
+
+
+@router.get("/discussions/{discussion_id}/export")
+async def export_discussion(
+    discussion_id: str,
+    request: Request,
+    export_format: Annotated[Literal["md", "markdown", "json"], Query(alias="format")] = "md",
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+    viewer_id: Annotated[str | None, Query()] = None,
+) -> Response:
+    """Export participant-visible discussion content as Markdown or JSON."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id, viewer_id)
+    service = get_discussion_service(request)
+    try:
+        record = service.get_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+
+    normalized = normalize_export_format(export_format)
+    filename = build_export_filename(record, normalized)
+    if normalized == "json":
+        body = format_discussion_json(record)
+        media_type = "application/json; charset=utf-8"
+    else:
+        body = format_discussion_markdown(record)
+        media_type = "text/markdown; charset=utf-8"
+
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def _authorize_stream_access(
