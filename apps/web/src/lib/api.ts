@@ -5,6 +5,7 @@ import type {
   DiscussionStatus,
   DiscussionVisibility,
   InhabitantListResponse,
+  InhabitantPublicState,
   ProvidersStatus,
 } from "./types.ts";
 import {
@@ -105,6 +106,12 @@ export function getProvidersStatus(): Promise<ProvidersStatus> {
 
 export function listInhabitants(): Promise<InhabitantListResponse> {
   return apiFetch<InhabitantListResponse>("/api/v1/inhabitants");
+}
+
+export function getInhabitantState(handle: string): Promise<InhabitantPublicState> {
+  return apiFetch<InhabitantPublicState>(
+    `/api/v1/inhabitants/${encodeURIComponent(handle)}/state`,
+  );
 }
 
 export function listDiscussions(): Promise<DiscussionListResponse> {

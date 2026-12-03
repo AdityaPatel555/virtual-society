@@ -95,6 +95,71 @@ export interface InhabitantListResponse {
   items: InhabitantProfile[];
 }
 
+export interface PublicBeliefSummary {
+  topic_key: string;
+  stance: number;
+  certainty: number;
+  rationale: string;
+  source: "baseline" | "public_discussion";
+  evidence_count: number;
+  updated_at: string;
+}
+
+export interface PublicOpinionEvolutionEntry {
+  discussion_id: string | null;
+  topic_key: string;
+  previous_stance: number;
+  new_stance: number;
+  previous_certainty: number;
+  new_certainty: number;
+  stance_changed: boolean;
+  explanation: string;
+  recorded_at: string;
+}
+
+export interface PublicEpisodicMemorySummary {
+  memory_id: string;
+  discussion_id: string;
+  discussion_question: string;
+  topic_key: string;
+  summary: string;
+  keywords: string[];
+  importance: number;
+  created_at: string;
+}
+
+export interface PublicSemanticMemorySummary {
+  semantic_id: string;
+  topic_key: string;
+  conclusion: string;
+  confidence: number;
+  supporting_episode_count: number;
+  importance: number;
+  updated_at: string;
+}
+
+export interface PublicRelationshipSummary {
+  target_handle: string;
+  familiarity: number;
+  trust: number;
+  respect: number;
+  affinity: number;
+  interaction_count: number;
+  last_interaction_at: string;
+  notes: string[];
+}
+
+export interface InhabitantPublicState {
+  handle: string;
+  display_name: string;
+  is_synthetic_ai: true;
+  beliefs: PublicBeliefSummary[];
+  opinion_evolution: PublicOpinionEvolutionEntry[];
+  episodic_memories: PublicEpisodicMemorySummary[];
+  semantic_memories: PublicSemanticMemorySummary[];
+  relationships: PublicRelationshipSummary[];
+}
+
 export interface TypingEventPayload {
   handle: string;
   is_typing: boolean;

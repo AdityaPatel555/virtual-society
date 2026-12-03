@@ -12,9 +12,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from virtual_society.cognition.graph import author_id_for_handle
-from virtual_society.cognition.memory import ConsolidationOutput
+from virtual_society.cognition.memory import _MEMORY_NAMESPACE, ConsolidationOutput
 from virtual_society.cognition.population import (
     INHABITANTS,
+    INHABITANTS_BY_HANDLE,
     INHABITANTS_BY_ID,
     build_initial_cognitive_states,
 )
@@ -59,6 +60,10 @@ class DiscussionNotFoundError(LookupError):
 
 class DiscussionAccessDeniedError(PermissionError):
     """Raised when a caller is unauthorized to view or mutate a discussion."""
+
+
+class InhabitantNotFoundError(LookupError):
+    """Raised when a requested inhabitant handle does not exist."""
 
 
 class _RepoSchema(BaseModel):
@@ -183,6 +188,70 @@ class ModelUsageRecord(_RepoSchema):
     fallback_used: bool
     status: str
     created_at: datetime
+
+
+class PublicBeliefSummary(_RepoSchema):
+    topic_key: str
+    stance: float
+    certainty: float
+    rationale: str
+    source: Literal["baseline", "public_discussion"]
+    evidence_count: int
+    updated_at: datetime
+
+
+class PublicOpinionEvolutionEntry(_RepoSchema):
+    discussion_id: str | None = None
+    topic_key: str
+    previous_stance: float
+    new_stance: float
+    previous_certainty: float
+    new_certainty: float
+    stance_changed: bool
+    explanation: str
+    recorded_at: datetime
+
+
+class PublicEpisodicMemorySummary(_RepoSchema):
+    memory_id: str
+    discussion_id: str
+    discussion_question: str
+    topic_key: str
+    summary: str
+    keywords: list[str]
+    importance: float
+    created_at: datetime
+
+
+class PublicSemanticMemorySummary(_RepoSchema):
+    semantic_id: str
+    topic_key: str
+    conclusion: str
+    confidence: float
+    supporting_episode_count: int
+    importance: float
+    updated_at: datetime
+
+
+class PublicRelationshipSummary(_RepoSchema):
+    target_handle: str
+    familiarity: float
+    trust: float
+    respect: float
+    affinity: float
+    interaction_count: int
+    last_interaction_at: datetime
+    notes: list[str]
+
+
+class PublicInhabitantState(_RepoSchema):
+    handle: str
+    display_name: str
+    beliefs: list[PublicBeliefSummary]
+    opinion_evolution: list[PublicOpinionEvolutionEntry]
+    episodic_memories: list[PublicEpisodicMemorySummary]
+    semantic_memories: list[PublicSemanticMemorySummary]
+    relationships: list[PublicRelationshipSummary]
 
 
 class SocietyRepository(Protocol):
@@ -313,6 +382,8 @@ class SocietyRepository(Protocol):
     ) -> None: ...
 
     def count_public_cognitive_records(self) -> dict[str, int]: ...
+
+    def get_public_inhabitant_state(self, handle: str) -> PublicInhabitantState: ...
 
 
 _SCHEMA_SQL = """
@@ -1694,3 +1765,265 @@ class SQLiteSocietyRepository:
                 row = self._conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()
                 counts[table] = int(row["c"])
         return counts
+
+    def get_public_inhabitant_state(self, handle: str) -> PublicInhabitantState:
+        """Load strictly public-derived beliefs, memories, and relationships for one inhabitant."""
+        from uuid import uuid5
+
+        defn = INHABITANTS_BY_HANDLE.get(handle.strip())
+        if defn is None:
+            msg = f"Inhabitant '{handle}' not found."
+            raise InhabitantNotFoundError(msg)
+
+        agent_id_str = str(defn.profile.agent_id)
+        with self._lock:
+            pub_disc_rows = self._conn.execute(
+                """
+                SELECT id, question, topic_key, participants_json
+                FROM discussions
+                WHERE visibility = 'public'
+                """
+            ).fetchall()
+            priv_disc_rows = self._conn.execute(
+                "SELECT id FROM discussions WHERE visibility = 'private'"
+            ).fetchall()
+            pub_msg_rows = self._conn.execute(
+                """
+                SELECT m.id, m.discussion_id, m.author_handle, d.topic_key
+                FROM discussion_messages AS m
+                INNER JOIN discussions AS d ON d.id = m.discussion_id
+                WHERE d.visibility = 'public' AND m.visibility = 'public'
+                """
+            ).fetchall()
+            priv_msg_rows = self._conn.execute(
+                """
+                SELECT m.id, m.discussion_id
+                FROM discussion_messages AS m
+                INNER JOIN discussions AS d ON d.id = m.discussion_id
+                WHERE d.visibility = 'private' OR m.visibility = 'private'
+                """
+            ).fetchall()
+
+            belief_rows = self._conn.execute(
+                """
+                SELECT topic_key, stance, certainty, rationale, evidence_references_json, updated_at
+                FROM inhabitant_beliefs
+                WHERE agent_id = ?
+                ORDER BY updated_at DESC, topic_key ASC
+                """,
+                (agent_id_str,),
+            ).fetchall()
+            history_rows = self._conn.execute(
+                """
+                SELECT simulation_id, topic_key, previous_stance, new_stance,
+                       previous_certainty, new_certainty, stance_changed, explanation, recorded_at
+                FROM opinion_history
+                WHERE agent_id = ?
+                ORDER BY recorded_at DESC
+                """,
+                (agent_id_str,),
+            ).fetchall()
+            ep_rows = self._conn.execute(
+                """
+                SELECT memory_id, discussion_id, visibility, topic_key, summary,
+                       keywords_json, importance, created_at
+                FROM episodic_memories
+                WHERE agent_id = ? AND visibility = 'public'
+                ORDER BY created_at DESC
+                """,
+                (agent_id_str,),
+            ).fetchall()
+            sem_rows = self._conn.execute(
+                """
+                SELECT semantic_id, visibility, topic_key, conclusion, confidence,
+                       supporting_episode_ids_json, importance, updated_at
+                FROM semantic_memories
+                WHERE agent_id = ? AND visibility = 'public'
+                ORDER BY updated_at DESC
+                """,
+                (agent_id_str,),
+            ).fetchall()
+            rel_rows = self._conn.execute(
+                """
+                SELECT target_handle, familiarity, trust, respect, affinity,
+                       interaction_count, last_interaction_at, notes_json
+                FROM social_relationships
+                WHERE source_agent_id = ? AND interaction_count > 0
+                ORDER BY last_interaction_at DESC, target_handle ASC
+                """,
+                (agent_id_str,),
+            ).fetchall()
+
+        public_discs: dict[str, tuple[str, str]] = {}
+        public_sim_to_disc: dict[str, str] = {}
+        disc_participants: dict[str, set[str]] = {}
+        for row in pub_disc_rows:
+            did = str(row["id"])
+            public_discs[did] = (str(row["question"]), str(row["topic_key"]))
+            sim_uuid = str(uuid5(_MEMORY_NAMESPACE, f"discussion:{did}"))
+            public_sim_to_disc[sim_uuid] = did
+            disc_participants[did] = set(json.loads(row["participants_json"] or "[]"))
+
+        private_sim_ids = {
+            str(uuid5(_MEMORY_NAMESPACE, f"discussion:{r['id']}")) for r in priv_disc_rows
+        }
+
+        public_evidence_ids: set[str] = set()
+        disc_authors: dict[str, set[str]] = {}
+        for row in pub_msg_rows:
+            mid = str(row["id"])
+            did = str(row["discussion_id"])
+            public_evidence_ids.add(mid)
+            public_evidence_ids.add(str(uuid5(_MEMORY_NAMESPACE, f"msg:{did}:{mid}")))
+            disc_authors.setdefault(did, set()).add(str(row["author_handle"]))
+
+        private_evidence_ids: set[str] = set()
+        for row in priv_msg_rows:
+            mid = str(row["id"])
+            did = str(row["discussion_id"])
+            private_evidence_ids.add(mid)
+            private_evidence_ids.add(str(uuid5(_MEMORY_NAMESPACE, f"msg:{did}:{mid}")))
+
+        # Compute peer handles + public topic keys shared in actual public discussions.
+        co_participant_topics: dict[str, set[str]] = {}
+        for did, (_question, topic_key) in public_discs.items():
+            authors = disc_authors.get(did, set())
+            parts = disc_participants.get(did, set())
+            if handle in authors or handle in parts:
+                for peer in authors | parts:
+                    if peer != handle:
+                        co_participant_topics.setdefault(peer, set()).add(topic_key)
+
+        # 1. Verified public episodes (must reference an existing public discussion).
+        episodic_memories: list[PublicEpisodicMemorySummary] = []
+        verified_episode_ids: set[str] = set()
+        public_episode_topics: set[str] = set()
+        for row in ep_rows:
+            did = str(row["discussion_id"])
+            if did not in public_discs:
+                continue
+            mem_id = str(row["memory_id"])
+            question_text, _disc_topic = public_discs[did]
+            verified_episode_ids.add(mem_id)
+            public_episode_topics.add(str(row["topic_key"]))
+            episodic_memories.append(
+                PublicEpisodicMemorySummary(
+                    memory_id=mem_id,
+                    discussion_id=did,
+                    discussion_question=question_text,
+                    topic_key=str(row["topic_key"]),
+                    summary=str(row["summary"]),
+                    keywords=json.loads(row["keywords_json"] or "[]"),
+                    importance=float(row["importance"]),
+                    created_at=_parse_utc(str(row["created_at"])),
+                )
+            )
+
+        # 2. Verified public semantic conclusions (must reference >= 1 verified public episode).
+        semantic_memories: list[PublicSemanticMemorySummary] = []
+        for row in sem_rows:
+            raw_ep_ids = [str(x) for x in json.loads(row["supporting_episode_ids_json"] or "[]")]
+            verified_refs = [eid for eid in raw_ep_ids if eid in verified_episode_ids]
+            if not verified_refs:
+                continue
+            semantic_memories.append(
+                PublicSemanticMemorySummary(
+                    semantic_id=str(row["semantic_id"]),
+                    topic_key=str(row["topic_key"]),
+                    conclusion=str(row["conclusion"]),
+                    confidence=float(row["confidence"]),
+                    supporting_episode_count=len(verified_refs),
+                    importance=float(row["importance"]),
+                    updated_at=_parse_utc(str(row["updated_at"])),
+                )
+            )
+
+        # 3. Verified public opinion history entries.
+        opinion_evolution: list[PublicOpinionEvolutionEntry] = []
+        public_history_topics: set[str] = set()
+        for row in history_rows:
+            sim_id = str(row["simulation_id"])
+            if sim_id in private_sim_ids or sim_id not in public_sim_to_disc:
+                continue
+            topic = str(row["topic_key"])
+            public_history_topics.add(topic)
+            opinion_evolution.append(
+                PublicOpinionEvolutionEntry(
+                    discussion_id=public_sim_to_disc[sim_id],
+                    topic_key=topic,
+                    previous_stance=float(row["previous_stance"]),
+                    new_stance=float(row["new_stance"]),
+                    previous_certainty=float(row["previous_certainty"]),
+                    new_certainty=float(row["new_certainty"]),
+                    stance_changed=bool(row["stance_changed"]),
+                    explanation=str(row["explanation"]),
+                    recorded_at=_parse_utc(str(row["recorded_at"])),
+                )
+            )
+
+        # 4. Verified beliefs: baseline seed or strictly verified public provenance.
+        baseline_topic = defn.initial_opinion.topic_key
+        beliefs: list[PublicBeliefSummary] = []
+        for row in belief_rows:
+            topic = str(row["topic_key"])
+            raw_refs = [str(r) for r in json.loads(row["evidence_references_json"] or "[]")]
+            if any(ref in private_evidence_ids for ref in raw_refs):
+                continue
+            verified_refs = [ref for ref in raw_refs if ref in public_evidence_ids]
+            is_public_discussed = (
+                topic in public_history_topics or topic in public_episode_topics
+            ) and bool(verified_refs or topic in public_history_topics)
+            is_unmodified_baseline = (
+                topic == baseline_topic
+                and not raw_refs
+                and str(row["rationale"]) == defn.initial_opinion.position_summary
+            )
+            if not is_public_discussed and not is_unmodified_baseline:
+                continue
+            beliefs.append(
+                PublicBeliefSummary(
+                    topic_key=topic,
+                    stance=float(row["stance"]),
+                    certainty=float(row["certainty"]),
+                    rationale=str(row["rationale"]),
+                    source="public_discussion" if is_public_discussed else "baseline",
+                    evidence_count=len(verified_refs),
+                    updated_at=_parse_utc(str(row["updated_at"])),
+                )
+            )
+
+        # 5. Verified public relationships (only peers sharing verified public discussions).
+        relationships: list[PublicRelationshipSummary] = []
+        for row in rel_rows:
+            target = str(row["target_handle"])
+            allowed_topics = co_participant_topics.get(target)
+            if not allowed_topics:
+                continue
+            raw_notes = [str(n) for n in json.loads(row["notes_json"] or "[]")]
+            safe_notes = [
+                note
+                for note in raw_notes
+                if any(note.startswith(f"Public exchange on {t} ") for t in allowed_topics)
+            ]
+            relationships.append(
+                PublicRelationshipSummary(
+                    target_handle=target,
+                    familiarity=float(row["familiarity"]),
+                    trust=float(row["trust"]),
+                    respect=float(row["respect"]),
+                    affinity=float(row["affinity"]),
+                    interaction_count=int(row["interaction_count"]),
+                    last_interaction_at=_parse_utc(str(row["last_interaction_at"])),
+                    notes=safe_notes,
+                )
+            )
+
+        return PublicInhabitantState(
+            handle=defn.profile.handle,
+            display_name=defn.profile.display_name,
+            beliefs=beliefs,
+            opinion_evolution=opinion_evolution,
+            episodic_memories=episodic_memories,
+            semantic_memories=semantic_memories,
+            relationships=relationships,
+        )

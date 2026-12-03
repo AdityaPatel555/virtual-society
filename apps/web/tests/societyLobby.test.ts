@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  getInhabitantState,
   getProvidersStatus,
   listInhabitants,
   listRecentPublicDiscussions,
@@ -11,6 +12,9 @@ import {
   findInhabitantByHandle,
   formatCommunicationMeta,
   formatEpistemicStyle,
+  formatStanceLabel,
+  formatTopicLabel,
+  formatUnitPercent,
 } from "../src/lib/inhabitants.ts";
 import { deriveProviderReadiness } from "../src/lib/readiness.ts";
 import type { InhabitantProfile, ProvidersStatus } from "../src/lib/types.ts";
@@ -282,5 +286,56 @@ describe("Society Lobby helpers and recent-public API client", () => {
     );
     assert.equal(findInhabitantByHandle(sampleInhabitants, "missing"), null);
     assert.equal(findInhabitantByHandle(sampleInhabitants, null), null);
+  });
+
+  it("fetches /api/v1/inhabitants/{handle}/state and formats public cognitive evolution", async () => {
+    const originalFetch = globalThis.fetch;
+    const urls: string[] = [];
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      if (String(input).includes("missing")) {
+        return new Response(JSON.stringify({ detail: "Inhabitant not found." }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          handle: "maya_builds",
+          display_name: "Maya Deshmukh",
+          is_synthetic_ai: true,
+          beliefs: [
+            {
+              topic_key: "public-transit",
+              stance: 0.42,
+              certainty: 0.72,
+              rationale: "Signal priority pays off faster than fleet swaps.",
+              source: "public_discussion",
+              evidence_count: 2,
+              updated_at: "2026-12-03T12:00:00Z",
+            },
+          ],
+          opinion_evolution: [],
+          episodic_memories: [],
+          semantic_memories: [],
+          relationships: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const state = await getInhabitantState("maya_builds");
+      assert.ok(urls[0]?.endsWith("/api/v1/inhabitants/maya_builds/state"));
+      assert.equal(state.beliefs.length, 1);
+      assert.equal(formatTopicLabel("public-transit"), "Public transit");
+      assert.equal(formatStanceLabel(0.42), "+0.42 (Supportive)");
+      assert.equal(formatStanceLabel(-0.35), "-0.35 (Skeptical)");
+      assert.equal(formatStanceLabel(0.05), "+0.05 (Balanced)");
+      assert.equal(formatUnitPercent(0.724), "72%");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

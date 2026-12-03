@@ -24,6 +24,8 @@ from virtual_society.persistence.repository import (
     DiscussionRecord,
     DiscussionStatus,
     DiscussionSummary,
+    InhabitantNotFoundError,
+    PublicInhabitantState,
     Visibility,
 )
 
@@ -159,6 +161,71 @@ class InhabitantListOut(_APISchema):
     items: list[InhabitantProfileOut]
 
 
+class PublicBeliefOut(_APISchema):
+    topic_key: str
+    stance: float
+    certainty: float
+    rationale: str
+    source: Literal["baseline", "public_discussion"]
+    evidence_count: int
+    updated_at: datetime
+
+
+class PublicOpinionEvolutionOut(_APISchema):
+    discussion_id: str | None = None
+    topic_key: str
+    previous_stance: float
+    new_stance: float
+    previous_certainty: float
+    new_certainty: float
+    stance_changed: bool
+    explanation: str
+    recorded_at: datetime
+
+
+class PublicEpisodicMemoryOut(_APISchema):
+    memory_id: str
+    discussion_id: str
+    discussion_question: str
+    topic_key: str
+    summary: str
+    keywords: list[str]
+    importance: float
+    created_at: datetime
+
+
+class PublicSemanticMemoryOut(_APISchema):
+    semantic_id: str
+    topic_key: str
+    conclusion: str
+    confidence: float
+    supporting_episode_count: int
+    importance: float
+    updated_at: datetime
+
+
+class PublicRelationshipOut(_APISchema):
+    target_handle: str
+    familiarity: float
+    trust: float
+    respect: float
+    affinity: float
+    interaction_count: int
+    last_interaction_at: datetime
+    notes: list[str]
+
+
+class InhabitantPublicStateOut(_APISchema):
+    handle: str
+    display_name: str
+    is_synthetic_ai: Literal[True] = True
+    beliefs: list[PublicBeliefOut]
+    opinion_evolution: list[PublicOpinionEvolutionOut]
+    episodic_memories: list[PublicEpisodicMemoryOut]
+    semantic_memories: list[PublicSemanticMemoryOut]
+    relationships: list[PublicRelationshipOut]
+
+
 def get_discussion_service(request: Request) -> DiscussionService:
     """Resolve the active ``DiscussionService`` from ``app.state`` lazily."""
     service = getattr(request.app.state, "discussion_service", None)
@@ -230,7 +297,7 @@ def _to_discussion_out(record: DiscussionRecord, *, last_event_seq: int) -> Disc
 
 
 def _map_repo_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, DiscussionNotFoundError):
+    if isinstance(exc, (DiscussionNotFoundError, InhabitantNotFoundError)):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, DiscussionAccessDeniedError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
@@ -294,6 +361,91 @@ async def list_inhabitants() -> InhabitantListOut:
             for defn in INHABITANTS
         ]
     )
+
+
+def _to_public_state_out(state: PublicInhabitantState) -> InhabitantPublicStateOut:
+    return InhabitantPublicStateOut(
+        handle=state.handle,
+        display_name=state.display_name,
+        beliefs=[
+            PublicBeliefOut(
+                topic_key=b.topic_key,
+                stance=b.stance,
+                certainty=b.certainty,
+                rationale=b.rationale,
+                source=b.source,
+                evidence_count=b.evidence_count,
+                updated_at=b.updated_at,
+            )
+            for b in state.beliefs
+        ],
+        opinion_evolution=[
+            PublicOpinionEvolutionOut(
+                discussion_id=ev.discussion_id,
+                topic_key=ev.topic_key,
+                previous_stance=ev.previous_stance,
+                new_stance=ev.new_stance,
+                previous_certainty=ev.previous_certainty,
+                new_certainty=ev.new_certainty,
+                stance_changed=ev.stance_changed,
+                explanation=ev.explanation,
+                recorded_at=ev.recorded_at,
+            )
+            for ev in state.opinion_evolution
+        ],
+        episodic_memories=[
+            PublicEpisodicMemoryOut(
+                memory_id=ep.memory_id,
+                discussion_id=ep.discussion_id,
+                discussion_question=ep.discussion_question,
+                topic_key=ep.topic_key,
+                summary=ep.summary,
+                keywords=list(ep.keywords),
+                importance=ep.importance,
+                created_at=ep.created_at,
+            )
+            for ep in state.episodic_memories
+        ],
+        semantic_memories=[
+            PublicSemanticMemoryOut(
+                semantic_id=sem.semantic_id,
+                topic_key=sem.topic_key,
+                conclusion=sem.conclusion,
+                confidence=sem.confidence,
+                supporting_episode_count=sem.supporting_episode_count,
+                importance=sem.importance,
+                updated_at=sem.updated_at,
+            )
+            for sem in state.semantic_memories
+        ],
+        relationships=[
+            PublicRelationshipOut(
+                target_handle=rel.target_handle,
+                familiarity=rel.familiarity,
+                trust=rel.trust,
+                respect=rel.respect,
+                affinity=rel.affinity,
+                interaction_count=rel.interaction_count,
+                last_interaction_at=rel.last_interaction_at,
+                notes=list(rel.notes),
+            )
+            for rel in state.relationships
+        ],
+    )
+
+
+@router.get("/inhabitants/{handle}/state", response_model=InhabitantPublicStateOut)
+async def get_inhabitant_public_state(
+    handle: str,
+    request: Request,
+) -> InhabitantPublicStateOut:
+    """Return read-only public cognitive state (beliefs, memories, relationships)."""
+    service = get_discussion_service(request)
+    try:
+        state = service.get_public_inhabitant_state(handle)
+    except InhabitantNotFoundError as exc:
+        raise _map_repo_error(exc) from exc
+    return _to_public_state_out(state)
 
 
 def _to_summary_list_out(summaries: list[DiscussionSummary]) -> DiscussionListOut:

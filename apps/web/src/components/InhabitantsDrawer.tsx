@@ -1,10 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { listInhabitants } from "../lib/api";
-import { formatAuthorHandle } from "../lib/format";
+import { getInhabitantState, listInhabitants } from "../lib/api";
+import { formatAuthorHandle, formatShortDate } from "../lib/format";
 import {
   findInhabitantByHandle,
   formatCommunicationMeta,
+  formatStanceLabel,
+  formatTopicLabel,
+  formatUnitPercent,
 } from "../lib/inhabitants";
 import { IconClose } from "./Icons";
 
@@ -56,6 +60,14 @@ export function InhabitantsDrawer({ open, onClose }: InhabitantsDrawerProps) {
 
   const inhabitants = data?.items ?? [];
   const selected = findInhabitantByHandle(inhabitants, selectedHandle);
+
+  const stateQuery = useQuery({
+    queryKey: ["inhabitant-state", selected?.handle ?? null],
+    queryFn: () => getInhabitantState(selected!.handle),
+    enabled: open && Boolean(selected),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -193,6 +205,211 @@ export function InhabitantsDrawer({ open, onClose }: InhabitantsDrawerProps) {
                     <li key={item}>· {item}</li>
                   ))}
                 </ul>
+              </div>
+
+              <div className="border-t border-border-subtle pt-4">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                  Public evolution
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-text-muted">
+                  Simulated state updated only by completed public discussions — private discussions
+                  never appear here.
+                </p>
+
+                {stateQuery.isLoading ? (
+                  <p className="mt-3 text-xs text-text-muted">Loading public state...</p>
+                ) : stateQuery.isError ? (
+                  <div className="mt-3 rounded-xl border border-border-subtle bg-bg-primary/60 p-3">
+                    <p className="text-xs text-text-secondary">
+                      {stateQuery.error instanceof Error
+                        ? stateQuery.error.message
+                        : "Could not load public inhabitant state."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void stateQuery.refetch()}
+                      className="mt-2 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text-primary transition-colors hover:bg-border-subtle"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : stateQuery.data ? (
+                  <div className="mt-4 space-y-5">
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                        Beliefs ({stateQuery.data.beliefs.length})
+                      </p>
+                      {stateQuery.data.beliefs.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-text-muted">
+                          No public beliefs recorded yet.
+                        </p>
+                      ) : (
+                        <ul className="mt-2 space-y-2.5">
+                          {stateQuery.data.beliefs.map((belief) => (
+                            <li
+                              key={belief.topic_key}
+                              className="rounded-xl border border-border-subtle/80 bg-bg-primary/50 p-3"
+                            >
+                              <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                                <span className="text-xs font-medium text-text-primary">
+                                  {formatTopicLabel(belief.topic_key)}
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                  {belief.source === "baseline" ? "Baseline" : "Public discussion"}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-text-secondary">
+                                {formatStanceLabel(belief.stance)} · Certainty{" "}
+                                {formatUnitPercent(belief.certainty)}
+                              </p>
+                              <p className="mt-1.5 text-xs leading-relaxed text-text-secondary">
+                                {belief.rationale}
+                              </p>
+                              <p className="mt-1.5 text-[11px] text-text-muted">
+                                Updated {formatShortDate(belief.updated_at)}
+                                {belief.evidence_count > 0
+                                  ? ` · ${belief.evidence_count} public reference(s)`
+                                  : ""}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {stateQuery.data.opinion_evolution.length > 0 ? (
+                        <div className="mt-3 space-y-1.5">
+                          <p className="text-[11px] font-medium text-text-muted">
+                            Recent public stance updates
+                          </p>
+                          <ul className="space-y-1.5">
+                            {stateQuery.data.opinion_evolution.slice(0, 5).map((entry, idx) => (
+                              <li
+                                key={`${entry.topic_key}-${entry.recorded_at}-${idx}`}
+                                className="rounded-lg border border-border-subtle/60 bg-bg-primary/40 px-2.5 py-2 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="font-medium text-text-secondary">
+                                    {formatTopicLabel(entry.topic_key)}
+                                  </span>
+                                  <span className="text-[11px] text-text-muted">
+                                    {entry.previous_stance.toFixed(2)} →{" "}
+                                    {entry.new_stance.toFixed(2)} ·{" "}
+                                    {formatShortDate(entry.recorded_at)}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
+                                  {entry.explanation}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                        Public memories (
+                        {stateQuery.data.episodic_memories.length +
+                          stateQuery.data.semantic_memories.length}
+                        )
+                      </p>
+                      {stateQuery.data.semantic_memories.length === 0 &&
+                      stateQuery.data.episodic_memories.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-text-muted">
+                          No consolidated public memories yet.
+                        </p>
+                      ) : (
+                        <div className="mt-2 space-y-2.5">
+                          {stateQuery.data.semantic_memories.map((sem) => (
+                            <div
+                              key={sem.semantic_id}
+                              className="rounded-xl border border-border-subtle/80 bg-bg-primary/50 p-3"
+                            >
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-[11px] font-medium text-text-secondary">
+                                  Takeaway · {formatTopicLabel(sem.topic_key)}
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                  {formatUnitPercent(sem.confidence)} confidence
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-text-primary">
+                                {sem.conclusion}
+                              </p>
+                              <p className="mt-1 text-[11px] text-text-muted">
+                                {sem.supporting_episode_count} episode(s) ·{" "}
+                                {formatShortDate(sem.updated_at)}
+                              </p>
+                            </div>
+                          ))}
+
+                          {stateQuery.data.episodic_memories.map((ep) => (
+                            <div
+                              key={ep.memory_id}
+                              className="rounded-xl border border-border-subtle/70 bg-bg-primary/40 p-3"
+                            >
+                              <p className="text-xs leading-relaxed text-text-secondary">
+                                {ep.summary}
+                              </p>
+                              <p className="mt-1.5 text-[11px] text-text-muted">
+                                {formatShortDate(ep.created_at)} ·{" "}
+                                <Link
+                                  to="/d/$discussionId"
+                                  params={{ discussionId: ep.discussion_id }}
+                                  onClick={onClose}
+                                  className="underline underline-offset-2 hover:text-text-secondary"
+                                >
+                                  {ep.discussion_question}
+                                </Link>
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                        Public relationships ({stateQuery.data.relationships.length})
+                      </p>
+                      {stateQuery.data.relationships.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-text-muted">
+                          No public interaction history yet.
+                        </p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {stateQuery.data.relationships.map((rel) => (
+                            <li
+                              key={rel.target_handle}
+                              className="rounded-xl border border-border-subtle/80 bg-bg-primary/50 p-3"
+                            >
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <span className="text-xs font-medium text-text-primary">
+                                  {formatAuthorHandle(rel.target_handle)}
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                  {rel.interaction_count} interaction(s) ·{" "}
+                                  {formatShortDate(rel.last_interaction_at)}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-text-muted">
+                                Trust {formatUnitPercent(rel.trust)} · Respect{" "}
+                                {formatUnitPercent(rel.respect)} · Affinity{" "}
+                                {formatUnitPercent(rel.affinity)}
+                              </p>
+                              {rel.notes.length > 0 ? (
+                                <p className="mt-1 text-[11px] text-text-secondary">
+                                  {rel.notes[rel.notes.length - 1]}
+                                </p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : inhabitants.length === 0 ? (

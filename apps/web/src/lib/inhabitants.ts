@@ -42,3 +42,27 @@ export function findInhabitantByHandle(
   }
   return inhabitants.find((item) => item.handle === handle) ?? null;
 }
+
+export function formatTopicLabel(topicKey: string): string {
+  const cleaned = topicKey.trim().replace(/[-_]+/g, " ");
+  if (!cleaned) {
+    return "General";
+  }
+  return capitalizeWord(cleaned);
+}
+
+export function formatStanceLabel(stance: number): string {
+  const signed = stance >= 0 ? `+${stance.toFixed(2)}` : stance.toFixed(2);
+  if (stance > 0.2) {
+    return `${signed} (Supportive)`;
+  }
+  if (stance < -0.2) {
+    return `${signed} (Skeptical)`;
+  }
+  return `${signed} (Balanced)`;
+}
+
+export function formatUnitPercent(value: number): string {
+  const clamped = Math.max(0, Math.min(1, value));
+  return `${Math.round(clamped * 100)}%`;
+}

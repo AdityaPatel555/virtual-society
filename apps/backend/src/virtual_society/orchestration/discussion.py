@@ -613,6 +613,10 @@ class DiscussionService:
         """Return a discussion enforcing strict private-discussion isolation."""
         return self._repo.get_discussion(discussion_id, viewer_id=viewer_id)
 
+    def get_public_inhabitant_state(self, handle: str) -> Any:
+        """Return strictly public-derived beliefs, memories, and relationships for an inhabitant."""
+        return self._repo.get_public_inhabitant_state(handle)
+
     def get_last_event_seq(self, discussion_id: str) -> int:
         """Return the highest persisted SSE event sequence number for a discussion."""
         events = self._repo.list_sse_events(discussion_id, after_seq=0)
