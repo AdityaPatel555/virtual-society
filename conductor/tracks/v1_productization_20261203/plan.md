@@ -69,14 +69,14 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 
 ## Milestone D: Performance and Transparency
 
-- [ ] Task: Benchmark end-to-end discussion latency on local `qwen3.5:9b`
-  - [ ] Measure cold and warm Phase 1 + Phase 2 wall-clock timings and document empirical results in `apps/backend/evaluation/`.
-  - [ ] Evaluate bounded Phase 1 concurrency vs. sequential execution; implement optimization only if benchmarks prove net improvement without VRAM/timeout regression.
-- [ ] Task: Expose read-only inhabitant memory & belief evolution inspector
-  - [ ] Add backend integration tests confirming `GET /api/v1/inhabitants/{handle}/state` exposes public beliefs/memories/relationships while strictly excluding private discussions.
-  - [ ] Implement endpoint and restrained UI view in the inhabitant roster modal/drawer.
-- [ ] Task: Add lightweight diagnostics endpoint and structured provider/latency logging
-  - [ ] Add unit/integration tests for `/api/v1/diagnostics` (recent usage stats, redacted config summary, zero secret leakage).
-  - [ ] Implement diagnostics endpoint and clean structured logging.
-- [ ] Task: Milestone D Verification & Checkpoint
-  - [ ] Run full backend and frontend verification gates, mark track `[x]`, commit, and push Milestone D.
+- [x] Task: Benchmark end-to-end discussion latency on local `qwen3.5:9b`
+  - [x] Measure cold and warm Phase 1 + Phase 2 wall-clock timings and document empirical results in `apps/backend/evaluation/`.
+  - [x] Evaluate bounded Phase 1 concurrency vs. sequential execution; implement optimization only if benchmarks prove net improvement without VRAM/timeout regression.
+- [x] Task: Expose read-only inhabitant memory & belief evolution inspector
+  - [x] Add backend integration tests confirming `GET /api/v1/inhabitants/{handle}/state` exposes public beliefs/memories/relationships while strictly excluding private discussions.
+  - [x] Implement endpoint and restrained UI view in the inhabitant roster modal/drawer.
+- [x] Task: Add lightweight diagnostics endpoint and structured provider/latency logging
+  - [x] Add unit/integration tests for `/api/v1/diagnostics` (recent usage stats, redacted config summary, zero secret leakage).
+  - [x] Implement diagnostics endpoint and clean structured logging.
+- [x] Task: Milestone D Verification & Checkpoint
+  - [x] Run full backend and frontend verification gates, mark track `[x]`, commit, and push Milestone D.
