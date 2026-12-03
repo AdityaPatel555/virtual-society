@@ -53,17 +53,17 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 
 ## Milestone C: Production-Ready Local Runtime (Windows-First)
 
-- [ ] Task: Serve built frontend SPA from FastAPI and configure production CORS/env
-  - [ ] Add FastAPI test verifying SPA fallback serving from `apps/web/dist` without shadowing `/api/*` or `/health`.
-  - [ ] Update `apps/backend/src/virtual_society/api/main.py` to optionally mount `apps/web/dist` and support configurable CORS origins via env.
-- [ ] Task: Create single-command Windows startup script (`scripts/start.ps1`)
-  - [ ] Write `scripts/start.ps1` to check `uv`, `pnpm`/built `dist`, and Ollama (`127.0.0.1:11434` + `qwen3.5:9b`), start the unified FastAPI server, and open `http://127.0.0.1:8000`.
-  - [ ] Smoke-test `scripts/start.ps1` end-to-end on Windows PowerShell.
-- [ ] Task: Clean up `.env.example`, startup config validation, and documentation
-  - [ ] Align `.env.example` with actual V1.0 SQLite/Ollama/free-cloud/CORS env vars and add startup DB path writability validation.
-  - [ ] Update `README.md`, `apps/backend/README.md`, and `apps/web/README.md` with V1.0 single-command setup, troubleshooting, and accurate test commands.
-- [ ] Task: Milestone C Verification & Checkpoint
-  - [ ] Run full backend and frontend verification gates, commit, and push Milestone C.
+- [x] Task: Serve built frontend SPA from FastAPI and configure production CORS/env
+  - [x] Add FastAPI test verifying SPA fallback serving from `apps/web/dist` without shadowing `/api/*` or `/health`.
+  - [x] Update `apps/backend/src/virtual_society/api/main.py` to optionally mount `apps/web/dist` and support configurable CORS origins via env.
+- [x] Task: Create single-command Windows startup script (`scripts/start.ps1`)
+  - [x] Write `scripts/start.ps1` to check `uv`, `pnpm`/built `dist`, and Ollama (`127.0.0.1:11434` + `qwen3.5:9b`), start the unified FastAPI server, and open `http://127.0.0.1:8000`.
+  - [x] Smoke-test `scripts/start.ps1` end-to-end on Windows PowerShell.
+- [x] Task: Clean up `.env.example`, startup config validation, and documentation
+  - [x] Align `.env.example` with actual V1.0 SQLite/Ollama/free-cloud/CORS env vars and add startup DB path writability validation.
+  - [x] Update `README.md`, `apps/backend/README.md`, and `apps/web/README.md` with V1.0 single-command setup, troubleshooting, and accurate test commands.
+- [x] Task: Milestone C Verification & Checkpoint
+  - [x] Run full backend and frontend verification gates, commit, and push Milestone C.
 
 ---
 

@@ -18,7 +18,7 @@ Move Virtual Society from a well-tested local prototype to a polished, reliable,
 |---|---|---|
 | **Milestone A** | Reliability and Privacy (+ CI frontend unit tests) | `[x]` Completed |
 | **Milestone B** | Essential User Workflows | `[x]` Completed |
-| **Milestone C** | Production-Ready Local Runtime (Windows-first) | `[ ]` Pending |
+| **Milestone C** | Production-Ready Local Runtime (Windows-first) | `[x]` Completed |
 | **Milestone D** | Performance and Transparency | `[ ]` Pending |
 
 ## Status
