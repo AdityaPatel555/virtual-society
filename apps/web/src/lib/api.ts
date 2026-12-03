@@ -7,6 +7,7 @@ import type {
   InhabitantListResponse,
   InhabitantPublicState,
   ProvidersStatus,
+  RuntimeDiagnostics,
 } from "./types.ts";
 import {
   buildDiscussionExportFilename,
@@ -102,6 +103,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function getProvidersStatus(): Promise<ProvidersStatus> {
   return apiFetch<ProvidersStatus>("/api/v1/providers/status");
+}
+
+export function getDiagnostics(): Promise<RuntimeDiagnostics> {
+  return apiFetch<RuntimeDiagnostics>("/api/v1/diagnostics");
 }
 
 export function listInhabitants(): Promise<InhabitantListResponse> {

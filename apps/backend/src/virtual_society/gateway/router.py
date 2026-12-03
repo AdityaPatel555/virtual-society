@@ -1,5 +1,6 @@
 """Zero-cost model router: free cloud tiers -> local Ollama fallback -> honest pause."""
 
+import logging
 import os
 import time
 from collections.abc import Sequence
@@ -8,6 +9,8 @@ from typing import Any, Literal, Protocol
 
 import httpx
 from dotenv import load_dotenv
+
+from virtual_society.core.logging import classify_error_category, log_runtime_event
 
 load_dotenv(override=False)
 
@@ -352,12 +355,50 @@ class ModelRouter:
                     candidates = [(pref, request.preferred_model)]
 
         errors: list[str] = []
+        extra_secrets = tuple(
+            k
+            for k in (
+                self._config.openrouter_api_key,
+                self._config.groq_api_key,
+                self._config.gemini_api_key,
+            )
+            if k
+        )
         for provider, model in candidates:
+            started = time.perf_counter()
             try:
-                return await self._call_cloud_provider(provider, request, model)
+                result = await self._call_cloud_provider(provider, request, model)
+                log_runtime_event(
+                    "virtual_society.gateway",
+                    "inference_succeeded",
+                    provider=result.provider,
+                    model=result.model,
+                    task_type=request.task_type,
+                    visibility=request.visibility,
+                    duration_ms=result.latency_ms,
+                    fallback_used=result.fallback_used,
+                    status="ok",
+                    extra_secrets=extra_secrets,
+                )
+                return result
             except PaidEndpointForbiddenError:
                 raise
             except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError) as exc:
+                duration_ms = (time.perf_counter() - started) * 1000.0
+                category = classify_error_category(exc)
+                log_runtime_event(
+                    "virtual_society.gateway",
+                    "inference_provider_failed",
+                    level=logging.WARNING,
+                    provider=provider,
+                    model=model,
+                    task_type=request.task_type,
+                    visibility=request.visibility,
+                    duration_ms=duration_ms,
+                    status="error",
+                    error_category=category,
+                    extra_secrets=extra_secrets,
+                )
                 errors.append(f"{provider}: {type(exc).__name__}")
                 continue
 
@@ -367,11 +408,50 @@ class ModelRouter:
             if pref == "ollama" and request.preferred_model
             else self._config.ollama_model
         )
+        ollama_started = time.perf_counter()
         try:
-            return await self._call_ollama(request, ollama_model)
+            result = await self._call_ollama(request, ollama_model)
+            log_runtime_event(
+                "virtual_society.gateway",
+                "inference_succeeded",
+                provider=result.provider,
+                model=result.model,
+                task_type=request.task_type,
+                visibility=request.visibility,
+                duration_ms=result.latency_ms,
+                fallback_used=result.fallback_used,
+                status="ok",
+                extra_secrets=extra_secrets,
+            )
+            return result
         except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError) as exc:
+            duration_ms = (time.perf_counter() - ollama_started) * 1000.0
+            category = classify_error_category(exc)
+            log_runtime_event(
+                "virtual_society.gateway",
+                "inference_provider_failed",
+                level=logging.WARNING,
+                provider="ollama",
+                model=ollama_model,
+                task_type=request.task_type,
+                visibility=request.visibility,
+                duration_ms=duration_ms,
+                status="error",
+                error_category=category,
+                extra_secrets=extra_secrets,
+            )
             errors.append(f"ollama: {type(exc).__name__}")
 
+        log_runtime_event(
+            "virtual_society.gateway",
+            "inference_unavailable",
+            level=logging.WARNING,
+            task_type=request.task_type,
+            visibility=request.visibility,
+            status="unavailable",
+            error_category="model_unavailable",
+            extra_secrets=extra_secrets,
+        )
         summary = "; ".join(errors) if errors else "no models configured"
         raise ModelUnavailableError(
             f"No zero-cost model provider could fulfill the request ({summary})."

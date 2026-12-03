@@ -186,3 +186,69 @@ export interface CompletedEventPayload {
   error?: string | null;
   reason?: string;
 }
+
+export type DatabaseHealthStatus = "available" | "read_only" | "unavailable";
+
+export interface RuntimeDiagnosticsApplication {
+  service: "virtual-society-backend";
+  version: string;
+  runtime_status: "ready" | "degraded";
+  database_status: DatabaseHealthStatus;
+  spa_serving_enabled: boolean;
+  spa_dist_available: boolean;
+}
+
+export interface RuntimeDiagnosticsInference {
+  local_status: "ready" | "model_missing" | "unreachable";
+  ollama_reachable: boolean;
+  configured_local_model: string | null;
+  configured_local_model_available: boolean;
+  installed_local_models: string[];
+  active_default_provider: "ollama" | "openrouter" | "groq" | "gemini" | null;
+  active_default_model: string | null;
+  configured_free_cloud_providers: string[];
+  cloud_keys_live_verified: false;
+  zero_cost_enforced: true;
+  troubleshooting_hint: string | null;
+}
+
+export interface UsageProviderSummary {
+  provider: string;
+  calls: number;
+  ok_calls: number;
+  error_calls: number;
+  avg_latency_ms: number | null;
+  max_latency_ms: number | null;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface RuntimeDiagnosticsUsage {
+  status: "available" | "unavailable";
+  recent_window_limit: number;
+  total_calls: number;
+  ok_calls: number;
+  error_calls: number;
+  avg_latency_ms: number | null;
+  median_latency_ms: number | null;
+  max_latency_ms: number | null;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  latest_recorded_at: string | null;
+  by_provider: UsageProviderSummary[];
+}
+
+export interface RuntimeDiagnosticsPrivacy {
+  allow_cloud_private: boolean;
+  private_local_only_enforced: boolean;
+  policy_summary: string;
+  telemetry_redacted: true;
+}
+
+export interface RuntimeDiagnostics {
+  generated_at: string;
+  application: RuntimeDiagnosticsApplication;
+  inference: RuntimeDiagnosticsInference;
+  recent_usage: RuntimeDiagnosticsUsage;
+  privacy: RuntimeDiagnosticsPrivacy;
+}

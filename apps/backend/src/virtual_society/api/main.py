@@ -12,10 +12,16 @@ from fastapi.responses import FileResponse
 
 from virtual_society.api.routes.discussions import router as discussions_router
 from virtual_society.core.config import (
+    default_frontend_dist_dir as default_frontend_dist_dir,
+)
+from virtual_society.core.config import (
     diagnose_ollama_readiness,
     load_environment_files,
+    resolve_frontend_dist_dir,
+    resolve_serve_frontend,
     validate_sqlite_db_path,
 )
+from virtual_society.core.logging import log_runtime_event
 from virtual_society.gateway.router import TextModelGateway
 from virtual_society.orchestration.discussion import DiscussionService
 from virtual_society.persistence.repository import SocietyRepository
@@ -28,13 +34,6 @@ _DEFAULT_LOCAL_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 )
-_FALSY_VALUES = frozenset({"0", "false", "no", "off"})
-_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
-
-
-def default_frontend_dist_dir() -> Path:
-    """Return the canonical ``apps/web/dist`` directory relative to the repo root."""
-    return Path(__file__).resolve().parents[5] / "apps" / "web" / "dist"
 
 
 def resolve_cors_origins(
@@ -58,31 +57,6 @@ def resolve_cors_origins(
         if candidate not in sanitized:
             sanitized.append(candidate)
     return sanitized
-
-
-def resolve_serve_frontend(explicit_value: bool | None = None) -> bool:
-    """Determine whether FastAPI should serve the built frontend SPA when available."""
-    if explicit_value is not None:
-        return explicit_value
-    raw = os.getenv("VIRTUAL_SOCIETY_SERVE_FRONTEND")
-    if raw is None:
-        return True
-    normalized = raw.strip().lower()
-    if normalized in _FALSY_VALUES:
-        return False
-    if normalized in _TRUTHY_VALUES or not normalized:
-        return True
-    return True
-
-
-def resolve_frontend_dist_dir(explicit_dir: Path | str | None = None) -> Path:
-    """Resolve the built frontend directory from argument, env var, or repo default."""
-    if explicit_dir is not None:
-        return Path(explicit_dir)
-    raw = os.getenv("VIRTUAL_SOCIETY_FRONTEND_DIST")
-    if raw is not None and raw.strip():
-        return Path(raw.strip())
-    return default_frontend_dist_dir()
 
 
 def _register_frontend_routes(application: FastAPI, dist_dir: Path) -> bool:
@@ -190,6 +164,15 @@ def create_app(
                 _STARTUP_LOGGER.info(ollama_diag.message)
             else:
                 _STARTUP_LOGGER.warning(ollama_diag.message)
+            log_runtime_event(
+                "virtual_society.startup",
+                "runtime_startup",
+                level=logging.INFO if ollama_diag.status == "ready" else logging.WARNING,
+                provider="ollama",
+                model=ollama_diag.model,
+                status=ollama_diag.status,
+                message=ollama_diag.message,
+            )
 
         try:
             yield
@@ -226,9 +209,13 @@ def create_app(
 
     application.include_router(discussions_router)
 
-    if resolve_serve_frontend(serve_frontend):
+    spa_serving_enabled = resolve_serve_frontend(serve_frontend)
+    spa_dist_available = False
+    if spa_serving_enabled:
         dist_dir = resolve_frontend_dist_dir(frontend_dist_dir)
-        _register_frontend_routes(application, dist_dir)
+        spa_dist_available = _register_frontend_routes(application, dist_dir)
+    application.state.spa_serving_enabled = spa_serving_enabled
+    application.state.spa_dist_available = spa_dist_available
 
     return application
 

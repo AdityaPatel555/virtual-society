@@ -2,7 +2,9 @@
 
 import asyncio
 import hashlib
+import logging
 import re
+import time
 from collections.abc import AsyncGenerator, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -44,6 +46,11 @@ from virtual_society.cognition.population import (
     INHABITANTS_BY_HANDLE,
 )
 from virtual_society.cognition.schemas import ConversationScope, InhabitantCognitiveState
+from virtual_society.core.logging import (
+    classify_error_category,
+    log_runtime_event,
+    redact_sensitive_text,
+)
 from virtual_society.gateway.prompts import (
     V2_STRUCTURED_SOCIAL_JSON,
     ThreadContextMessage,
@@ -66,6 +73,7 @@ from virtual_society.gateway.router import (
 )
 from virtual_society.persistence.repository import (
     CheckpointResponder,
+    DatabaseHealthStatus,
     DiscussionExecutionState,
     DiscussionMessageRecord,
     DiscussionNotFoundError,
@@ -74,6 +82,7 @@ from virtual_society.persistence.repository import (
     ModelUsageRecord,
     SocietyRepository,
     SQLiteSocietyRepository,
+    UsageDiagnosticsSummary,
     Visibility,
 )
 
@@ -616,6 +625,18 @@ class DiscussionService:
     def get_public_inhabitant_state(self, handle: str) -> Any:
         """Return strictly public-derived beliefs, memories, and relationships for an inhabitant."""
         return self._repo.get_public_inhabitant_state(handle)
+
+    def check_database_health(self) -> DatabaseHealthStatus:
+        """Probe repository database readiness without exposing local paths."""
+        return self._repo.check_database_health()
+
+    def get_usage_diagnostics_summary(
+        self,
+        *,
+        recent_limit: int = 100,
+    ) -> UsageDiagnosticsSummary:
+        """Return aggregate recent model usage telemetry."""
+        return self._repo.get_usage_diagnostics_summary(recent_limit=recent_limit)
 
     def get_last_event_seq(self, discussion_id: str) -> int:
         """Return the highest persisted SSE event sequence number for a discussion."""
@@ -1382,14 +1403,24 @@ class DiscussionService:
     async def _pause_no_model(self, discussion_id: str, error_msg: str) -> None:
         if self._is_deleted(discussion_id):
             return
+        safe_error = redact_sensitive_text(error_msg)
         await self._clear_typing_indicators(discussion_id)
         now = datetime.now(UTC)
         self._repo.update_discussion_state(
             discussion_id,
             status="paused_no_model",
-            error=error_msg,
+            error=safe_error,
             update_error=True,
             updated_at=now,
+        )
+        log_runtime_event(
+            "virtual_society.orchestration",
+            "discussion_paused_no_model",
+            level=logging.WARNING,
+            discussion_id=discussion_id,
+            status="paused_no_model",
+            error_category=classify_error_category(safe_error),
+            message=safe_error,
         )
         self._emit_persisted_event(
             discussion_id,
@@ -1400,21 +1431,31 @@ class DiscussionService:
         self._emit_persisted_event(
             discussion_id,
             "paused",
-            {"error": error_msg},
+            {"error": safe_error},
             created_at=now,
         )
 
     async def _fail_discussion(self, discussion_id: str, error_msg: str) -> None:
         if self._is_deleted(discussion_id):
             return
+        safe_error = redact_sensitive_text(error_msg)
         await self._clear_typing_indicators(discussion_id)
         now = datetime.now(UTC)
         self._repo.update_discussion_state(
             discussion_id,
             status="failed",
-            error=error_msg,
+            error=safe_error,
             update_error=True,
             updated_at=now,
+        )
+        log_runtime_event(
+            "virtual_society.orchestration",
+            "discussion_failed",
+            level=logging.ERROR,
+            discussion_id=discussion_id,
+            status="failed",
+            error_category=classify_error_category(safe_error),
+            message=safe_error,
         )
         self._emit_persisted_event(
             discussion_id,
@@ -1425,7 +1466,7 @@ class DiscussionService:
         self._emit_persisted_event(
             discussion_id,
             "paused",
-            {"error": error_msg},
+            {"error": safe_error},
             created_at=now,
         )
 
@@ -1476,7 +1517,49 @@ class DiscussionService:
     ) -> str:
         if self._is_deleted(discussion_id) or not self._repo.discussion_exists(discussion_id):
             raise asyncio.CancelledError
-        result = await self._router.generate(request)
+        started = time.perf_counter()
+        try:
+            result = await self._router.generate(request)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+            err_status = "unavailable" if isinstance(exc, ModelUnavailableError) else "error"
+            if not self._is_deleted(discussion_id) and self._repo.discussion_exists(discussion_id):
+                try:
+                    self._repo.record_model_usage(
+                        ModelUsageRecord(
+                            id=str(uuid4()),
+                            discussion_id=discussion_id,
+                            agent_handle=agent_handle,
+                            task_type=task_type,
+                            provider=request.preferred_provider or "router",
+                            model=request.preferred_model or "auto",
+                            input_tokens=0,
+                            output_tokens=0,
+                            latency_ms=elapsed_ms,
+                            cost_usd=0.0,
+                            fallback_used=False,
+                            status=err_status,
+                            created_at=datetime.now(UTC),
+                        )
+                    )
+                except Exception:
+                    pass
+            log_runtime_event(
+                "virtual_society.orchestration",
+                "discussion_model_call",
+                level=logging.WARNING,
+                provider=request.preferred_provider or "router",
+                model=request.preferred_model or "auto",
+                discussion_id=discussion_id,
+                task_type=task_type,
+                duration_ms=elapsed_ms,
+                status=err_status,
+                error_category=classify_error_category(exc),
+                visibility=request.visibility,
+            )
+            raise
         if self._is_deleted(discussion_id) or not self._repo.discussion_exists(discussion_id):
             raise asyncio.CancelledError
         now = datetime.now(UTC)
@@ -1496,6 +1579,18 @@ class DiscussionService:
                 status="ok",
                 created_at=now,
             )
+        )
+        log_runtime_event(
+            "virtual_society.orchestration",
+            "discussion_model_call",
+            provider=result.provider,
+            model=result.model,
+            discussion_id=discussion_id,
+            task_type=task_type,
+            duration_ms=result.latency_ms,
+            status="ok",
+            fallback_used=result.fallback_used,
+            visibility=request.visibility,
         )
         if result.fallback_used and result.fallback_notice:
             record = self._repo.get_discussion_internal(discussion_id)
@@ -2541,4 +2636,11 @@ class DiscussionService:
             "completed",
             {"status": "completed"},
             created_at=now,
+        )
+        log_runtime_event(
+            "virtual_society.orchestration",
+            "discussion_completed",
+            discussion_id=discussion_id,
+            visibility=record.visibility,
+            status="completed",
         )

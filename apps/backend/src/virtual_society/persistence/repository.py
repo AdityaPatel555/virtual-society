@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import statistics
 import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -254,6 +255,34 @@ class PublicInhabitantState(_RepoSchema):
     relationships: list[PublicRelationshipSummary]
 
 
+DatabaseHealthStatus = Literal["available", "read_only", "unavailable"]
+
+
+class UsageProviderSummary(_RepoSchema):
+    provider: str
+    calls: int
+    ok_calls: int
+    error_calls: int
+    avg_latency_ms: float | None = None
+    max_latency_ms: float | None = None
+    input_tokens: int
+    output_tokens: int
+
+
+class UsageDiagnosticsSummary(_RepoSchema):
+    recent_window_limit: int
+    total_calls: int
+    ok_calls: int
+    error_calls: int
+    avg_latency_ms: float | None = None
+    median_latency_ms: float | None = None
+    max_latency_ms: float | None = None
+    total_input_tokens: int
+    total_output_tokens: int
+    latest_recorded_at: datetime | None = None
+    by_provider: list[UsageProviderSummary] = Field(default_factory=list)
+
+
 class SocietyRepository(Protocol):
     """Backend storage interface mirroring ADR-0001 repository boundaries."""
 
@@ -384,6 +413,12 @@ class SocietyRepository(Protocol):
     def count_public_cognitive_records(self) -> dict[str, int]: ...
 
     def get_public_inhabitant_state(self, handle: str) -> PublicInhabitantState: ...
+
+    def check_database_health(self) -> DatabaseHealthStatus: ...
+
+    def get_usage_diagnostics_summary(
+        self, *, recent_limit: int = 100
+    ) -> UsageDiagnosticsSummary: ...
 
 
 _SCHEMA_SQL = """
@@ -2026,4 +2061,117 @@ class SQLiteSocietyRepository:
             episodic_memories=episodic_memories,
             semantic_memories=semantic_memories,
             relationships=relationships,
+        )
+
+    def check_database_health(self) -> DatabaseHealthStatus:
+        """Probe SQLite connectivity and writability without exposing filesystem paths."""
+        try:
+            with self._lock:
+                self._conn.execute("SELECT 1").fetchone()
+                query_only = self._conn.execute("PRAGMA query_only").fetchone()
+                if query_only is not None and int(query_only[0]) != 0:
+                    return "read_only"
+                if self._conn.in_transaction:
+                    return "available"
+                try:
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    self._conn.execute("ROLLBACK")
+                except sqlite3.OperationalError as exc:
+                    lowered = str(exc).lower()
+                    if "readonly" in lowered or "read-only" in lowered:
+                        return "read_only"
+                    return "unavailable"
+        except sqlite3.Error:
+            return "unavailable"
+        return "available"
+
+    def get_usage_diagnostics_summary(
+        self,
+        *,
+        recent_limit: int = 100,
+    ) -> UsageDiagnosticsSummary:
+        """Aggregate recent model_usage_ledger telemetry safely without prompt or identity data."""
+        bounded_limit = max(1, min(int(recent_limit), 500))
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT
+                    provider,
+                    latency_ms,
+                    input_tokens,
+                    output_tokens,
+                    status,
+                    created_at
+                FROM model_usage_ledger
+                ORDER BY created_at DESC, rowid DESC
+                LIMIT ?
+                """,
+                (bounded_limit,),
+            ).fetchall()
+
+        if not rows:
+            return UsageDiagnosticsSummary(
+                recent_window_limit=bounded_limit,
+                total_calls=0,
+                ok_calls=0,
+                error_calls=0,
+                avg_latency_ms=None,
+                median_latency_ms=None,
+                max_latency_ms=None,
+                total_input_tokens=0,
+                total_output_tokens=0,
+                latest_recorded_at=None,
+                by_provider=[],
+            )
+
+        latencies: list[float] = []
+        ok_calls = 0
+        error_calls = 0
+        total_input_tokens = 0
+        total_output_tokens = 0
+        provider_buckets: dict[str, list[sqlite3.Row]] = {}
+
+        for row in rows:
+            provider = str(row["provider"])
+            status_val = str(row["status"])
+            latency = max(0.0, float(row["latency_ms"]))
+            latencies.append(latency)
+            total_input_tokens += max(0, int(row["input_tokens"]))
+            total_output_tokens += max(0, int(row["output_tokens"]))
+            if status_val == "ok":
+                ok_calls += 1
+            else:
+                error_calls += 1
+            provider_buckets.setdefault(provider, []).append(row)
+
+        by_provider: list[UsageProviderSummary] = []
+        for provider, p_rows in sorted(provider_buckets.items()):
+            p_latencies = [max(0.0, float(r["latency_ms"])) for r in p_rows]
+            p_ok = sum(1 for r in p_rows if str(r["status"]) == "ok")
+            p_err = len(p_rows) - p_ok
+            by_provider.append(
+                UsageProviderSummary(
+                    provider=provider,
+                    calls=len(p_rows),
+                    ok_calls=p_ok,
+                    error_calls=p_err,
+                    avg_latency_ms=round(sum(p_latencies) / len(p_latencies), 2),
+                    max_latency_ms=round(max(p_latencies), 2),
+                    input_tokens=sum(max(0, int(r["input_tokens"])) for r in p_rows),
+                    output_tokens=sum(max(0, int(r["output_tokens"])) for r in p_rows),
+                )
+            )
+
+        return UsageDiagnosticsSummary(
+            recent_window_limit=bounded_limit,
+            total_calls=len(rows),
+            ok_calls=ok_calls,
+            error_calls=error_calls,
+            avg_latency_ms=round(sum(latencies) / len(latencies), 2),
+            median_latency_ms=round(statistics.median(latencies), 2),
+            max_latency_ms=round(max(latencies), 2),
+            total_input_tokens=total_input_tokens,
+            total_output_tokens=total_output_tokens,
+            latest_recorded_at=_parse_utc(str(rows[0]["created_at"])),
+            by_provider=by_provider,
         )

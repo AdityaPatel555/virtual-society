@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { DiagnosticsDrawer } from "../components/DiagnosticsDrawer";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { IconHistory } from "../components/Icons";
 import { InhabitantsDrawer } from "../components/InhabitantsDrawer";
@@ -110,6 +111,7 @@ export function HomePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inhabitantsOpen, setInhabitantsOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const {
@@ -238,6 +240,14 @@ export function HomePage() {
           </span>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDiagnosticsOpen(true)}
+              aria-label="Open runtime diagnostics"
+              className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+            >
+              Diagnostics
+            </button>
             <button
               type="button"
               onClick={() => setInhabitantsOpen(true)}
@@ -555,6 +565,11 @@ export function HomePage() {
       <InhabitantsDrawer
         open={inhabitantsOpen}
         onClose={() => setInhabitantsOpen(false)}
+      />
+
+      <DiagnosticsDrawer
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
       />
     </div>
   );

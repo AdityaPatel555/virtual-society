@@ -26,9 +26,43 @@ class OllamaDiagnostic:
     message: str
 
 
+_FALSY_VALUES = frozenset({"0", "false", "no", "off"})
+_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
 def default_repo_root() -> Path:
     """Return the repository root directory relative to this module."""
     return Path(__file__).resolve().parents[5]
+
+
+def default_frontend_dist_dir() -> Path:
+    """Return the canonical ``apps/web/dist`` directory relative to the repo root."""
+    return default_repo_root() / "apps" / "web" / "dist"
+
+
+def resolve_serve_frontend(explicit_value: bool | None = None) -> bool:
+    """Determine whether FastAPI should serve the built frontend SPA when available."""
+    if explicit_value is not None:
+        return explicit_value
+    raw = os.getenv("VIRTUAL_SOCIETY_SERVE_FRONTEND")
+    if raw is None:
+        return True
+    normalized = raw.strip().lower()
+    if normalized in _FALSY_VALUES:
+        return False
+    if normalized in _TRUTHY_VALUES or not normalized:
+        return True
+    return True
+
+
+def resolve_frontend_dist_dir(explicit_dir: Path | str | None = None) -> Path:
+    """Resolve the built frontend directory from argument, env var, or repo default."""
+    if explicit_dir is not None:
+        return Path(explicit_dir)
+    raw = os.getenv("VIRTUAL_SOCIETY_FRONTEND_DIST")
+    if raw is not None and raw.strip():
+        return Path(raw.strip())
+    return default_frontend_dist_dir()
 
 
 def resolve_db_path(explicit_path: str | Path | None = None) -> str:

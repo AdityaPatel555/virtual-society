@@ -1,8 +1,9 @@
 """HTTP and SSE endpoints for discussions, human participation, and provider status."""
 
+import sqlite3
 from collections.abc import AsyncGenerator
-from datetime import datetime
-from typing import Annotated, Literal
+from datetime import UTC, datetime
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -16,8 +17,15 @@ from virtual_society.api.export import (
 )
 from virtual_society.cognition.population import AVAILABLE_HANDLES, INHABITANTS
 from virtual_society.cognition.schemas import ConversationScope
+from virtual_society.core.config import (
+    diagnose_ollama_readiness,
+    resolve_frontend_dist_dir,
+    resolve_serve_frontend,
+)
+from virtual_society.gateway.router import ProviderStatusSnapshot
 from virtual_society.orchestration.discussion import DiscussionService
 from virtual_society.persistence.repository import (
+    DatabaseHealthStatus,
     DiscussionAccessDeniedError,
     DiscussionMessageRecord,
     DiscussionNotFoundError,
@@ -226,6 +234,70 @@ class InhabitantPublicStateOut(_APISchema):
     relationships: list[PublicRelationshipOut]
 
 
+class ApplicationDiagnosticsOut(_APISchema):
+    service: Literal["virtual-society-backend"] = "virtual-society-backend"
+    version: str
+    runtime_status: Literal["ready", "degraded"]
+    database_status: DatabaseHealthStatus
+    spa_serving_enabled: bool
+    spa_dist_available: bool
+
+
+class InferenceDiagnosticsOut(_APISchema):
+    local_status: Literal["ready", "model_missing", "unreachable"]
+    ollama_reachable: bool
+    configured_local_model: str | None
+    configured_local_model_available: bool
+    installed_local_models: list[str]
+    active_default_provider: Literal["ollama", "openrouter", "groq", "gemini"] | None
+    active_default_model: str | None
+    configured_free_cloud_providers: list[str]
+    cloud_keys_live_verified: Literal[False] = False
+    zero_cost_enforced: Literal[True] = True
+    troubleshooting_hint: str | None = None
+
+
+class UsageProviderSummaryOut(_APISchema):
+    provider: str
+    calls: int
+    ok_calls: int
+    error_calls: int
+    avg_latency_ms: float | None = None
+    max_latency_ms: float | None = None
+    input_tokens: int
+    output_tokens: int
+
+
+class UsageDiagnosticsOut(_APISchema):
+    status: Literal["available", "unavailable"]
+    recent_window_limit: int
+    total_calls: int
+    ok_calls: int
+    error_calls: int
+    avg_latency_ms: float | None = None
+    median_latency_ms: float | None = None
+    max_latency_ms: float | None = None
+    total_input_tokens: int
+    total_output_tokens: int
+    latest_recorded_at: datetime | None = None
+    by_provider: list[UsageProviderSummaryOut] = Field(default_factory=list)
+
+
+class PrivacyDiagnosticsOut(_APISchema):
+    allow_cloud_private: bool
+    private_local_only_enforced: bool
+    policy_summary: str
+    telemetry_redacted: Literal[True] = True
+
+
+class DiagnosticsOut(_APISchema):
+    generated_at: datetime
+    application: ApplicationDiagnosticsOut
+    inference: InferenceDiagnosticsOut
+    recent_usage: UsageDiagnosticsOut
+    privacy: PrivacyDiagnosticsOut
+
+
 def get_discussion_service(request: Request) -> DiscussionService:
     """Resolve the active ``DiscussionService`` from ``app.state`` lazily."""
     service = getattr(request.app.state, "discussion_service", None)
@@ -334,6 +406,183 @@ async def get_providers_status(request: Request) -> ProviderStatusOut:
         configured_local_model=configured_local_model,
         configured_local_model_available=configured_local_model_available,
         cloud_private_allowed=snap.cloud_private_allowed,
+    )
+
+
+@router.get("/diagnostics", response_model=DiagnosticsOut)
+async def get_runtime_diagnostics(request: Request) -> DiagnosticsOut:
+    """Return redacted local runtime health, inference readiness, and recent usage stats."""
+    service = get_discussion_service(request)
+    snap = await service.get_provider_status()
+    ollama_reachable = (
+        snap.ollama_reachable if snap.ollama_reachable is not None else snap.local_available
+    )
+    configured_local_model = snap.configured_local_model
+    if configured_local_model is None and snap.local_available and not snap.free_cloud_providers:
+        configured_local_model = snap.active_default_model or (
+            snap.local_models[0] if snap.local_models else None
+        )
+    configured_local_model_available = (
+        snap.configured_local_model_available
+        if snap.configured_local_model_available is not None
+        else (snap.local_available and bool(snap.local_models))
+    )
+    normalized_snap = ProviderStatusSnapshot(
+        local_available=snap.local_available,
+        local_models=snap.local_models,
+        free_cloud_providers=snap.free_cloud_providers,
+        active_default_model=snap.active_default_model,
+        fallback_active=snap.fallback_active,
+        fallback_notice=snap.fallback_notice,
+        zero_cost_enforced=True,
+        ollama_reachable=ollama_reachable,
+        configured_local_model=configured_local_model or "qwen3.5:9b",
+        configured_local_model_available=configured_local_model_available,
+        cloud_private_allowed=snap.cloud_private_allowed,
+    )
+    ollama_diag = diagnose_ollama_readiness(normalized_snap)
+
+    try:
+        db_status = service.check_database_health()
+    except Exception:
+        db_status = "unavailable"
+
+    usage_status: Literal["available", "unavailable"] = "available"
+    recent_window_limit = 100
+    total_calls = 0
+    ok_calls = 0
+    error_calls = 0
+    avg_latency_ms: float | None = None
+    median_latency_ms: float | None = None
+    max_latency_ms: float | None = None
+    total_input_tokens = 0
+    total_output_tokens = 0
+    latest_recorded_at: datetime | None = None
+    by_provider: list[UsageProviderSummaryOut] = []
+
+    if db_status == "unavailable":
+        usage_status = "unavailable"
+    else:
+        try:
+            usage = service.get_usage_diagnostics_summary(recent_limit=recent_window_limit)
+            recent_window_limit = usage.recent_window_limit
+            total_calls = usage.total_calls
+            ok_calls = usage.ok_calls
+            error_calls = usage.error_calls
+            avg_latency_ms = usage.avg_latency_ms
+            median_latency_ms = usage.median_latency_ms
+            max_latency_ms = usage.max_latency_ms
+            total_input_tokens = usage.total_input_tokens
+            total_output_tokens = usage.total_output_tokens
+            latest_recorded_at = usage.latest_recorded_at
+            by_provider = [
+                UsageProviderSummaryOut(
+                    provider=item.provider,
+                    calls=item.calls,
+                    ok_calls=item.ok_calls,
+                    error_calls=item.error_calls,
+                    avg_latency_ms=item.avg_latency_ms,
+                    max_latency_ms=item.max_latency_ms,
+                    input_tokens=item.input_tokens,
+                    output_tokens=item.output_tokens,
+                )
+                for item in usage.by_provider
+            ]
+        except (sqlite3.Error, RuntimeError):
+            usage_status = "unavailable"
+
+    state_spa_enabled = getattr(request.app.state, "spa_serving_enabled", None)
+    spa_serving_enabled = (
+        state_spa_enabled if isinstance(state_spa_enabled, bool) else resolve_serve_frontend()
+    )
+    state_spa_available = getattr(request.app.state, "spa_dist_available", None)
+    if isinstance(state_spa_available, bool):
+        spa_dist_available = state_spa_available
+    else:
+        spa_dist_available = bool(
+            spa_serving_enabled and (resolve_frontend_dist_dir() / "index.html").is_file()
+        )
+
+    active_default_provider: Literal["ollama", "openrouter", "groq", "gemini"] | None = None
+    if snap.free_cloud_providers:
+        first_cloud = snap.free_cloud_providers[0]
+        if first_cloud in {"openrouter", "groq", "gemini"}:
+            active_default_provider = cast(
+                Literal["ollama", "openrouter", "groq", "gemini"],
+                first_cloud,
+            )
+    elif configured_local_model_available or snap.local_available:
+        active_default_provider = "ollama"
+
+    if db_status != "available":
+        runtime_status: Literal["ready", "degraded"] = "degraded"
+    elif ollama_diag.status == "ready" or bool(snap.free_cloud_providers):
+        runtime_status = "ready"
+    else:
+        runtime_status = "degraded"
+
+    troubleshooting_hint: str | None = None
+    if db_status == "unavailable":
+        troubleshooting_hint = (
+            "SQLite database is unavailable. Check VIRTUAL_SOCIETY_DB_PATH permissions "
+            "and disk availability."
+        )
+    elif db_status == "read_only":
+        troubleshooting_hint = (
+            "SQLite database is read-only. Existing discussions remain readable, "
+            "but new discussions cannot be saved."
+        )
+    elif ollama_diag.status != "ready":
+        troubleshooting_hint = ollama_diag.message
+
+    allow_cloud_private = bool(snap.cloud_private_allowed)
+    policy_summary = (
+        "Cloud fallback for private discussions is enabled by explicit opt-in "
+        "(VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true)."
+        if allow_cloud_private
+        else "Private discussions stay local-only on Ollama unless "
+        "VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true."
+    )
+
+    return DiagnosticsOut(
+        generated_at=datetime.now(UTC),
+        application=ApplicationDiagnosticsOut(
+            version=str(getattr(request.app, "version", "0.1.0")),
+            runtime_status=runtime_status,
+            database_status=db_status,
+            spa_serving_enabled=spa_serving_enabled,
+            spa_dist_available=spa_dist_available,
+        ),
+        inference=InferenceDiagnosticsOut(
+            local_status=ollama_diag.status,
+            ollama_reachable=ollama_reachable,
+            configured_local_model=configured_local_model,
+            configured_local_model_available=configured_local_model_available,
+            installed_local_models=list(snap.local_models),
+            active_default_provider=active_default_provider,
+            active_default_model=snap.active_default_model,
+            configured_free_cloud_providers=list(snap.free_cloud_providers),
+            troubleshooting_hint=troubleshooting_hint,
+        ),
+        recent_usage=UsageDiagnosticsOut(
+            status=usage_status,
+            recent_window_limit=recent_window_limit,
+            total_calls=total_calls,
+            ok_calls=ok_calls,
+            error_calls=error_calls,
+            avg_latency_ms=avg_latency_ms,
+            median_latency_ms=median_latency_ms,
+            max_latency_ms=max_latency_ms,
+            total_input_tokens=total_input_tokens,
+            total_output_tokens=total_output_tokens,
+            latest_recorded_at=latest_recorded_at,
+            by_provider=by_provider,
+        ),
+        privacy=PrivacyDiagnosticsOut(
+            allow_cloud_private=allow_cloud_private,
+            private_local_only_enforced=not allow_cloud_private,
+            policy_summary=policy_summary,
+        ),
     )
 
 
