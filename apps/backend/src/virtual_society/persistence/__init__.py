@@ -2,7 +2,9 @@
 
 from virtual_society.persistence.repository import (
     DEFAULT_DB_PATH,
+    CheckpointResponder,
     DiscussionAccessDeniedError,
+    DiscussionExecutionState,
     DiscussionMessageRecord,
     DiscussionNotFoundError,
     DiscussionRecord,
@@ -16,7 +18,9 @@ from virtual_society.persistence.repository import (
 
 __all__ = [
     "DEFAULT_DB_PATH",
+    "CheckpointResponder",
     "DiscussionAccessDeniedError",
+    "DiscussionExecutionState",
     "DiscussionMessageRecord",
     "DiscussionNotFoundError",
     "DiscussionRecord",

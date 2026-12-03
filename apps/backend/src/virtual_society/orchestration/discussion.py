@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from virtual_society.cognition.graph import (
@@ -65,6 +65,8 @@ from virtual_society.gateway.router import (
     TextModelGateway,
 )
 from virtual_society.persistence.repository import (
+    CheckpointResponder,
+    DiscussionExecutionState,
     DiscussionMessageRecord,
     DiscussionRecord,
     DiscussionSummary,
@@ -92,6 +94,9 @@ _GROUP_BROADCAST_PATTERN = re.compile(
 _TERMINAL_STATUSES = frozenset({"completed", "stopped", "paused_no_model", "failed"})
 _MAX_SOCIAL_TURNS = 6
 _MAX_MENTION_WAVE_FOLLOWUPS = 2
+RESTART_RECOVERY_REASON = (
+    "The application restarted while this discussion was running. You can resume it."
+)
 _CONTRAST_MARKERS = frozenset(
     {
         "disagree",
@@ -226,6 +231,21 @@ class StreamEnvelope:
     event: str
     data: dict[str, Any]
     seq: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumePlan:
+    """Resolved target execution plan for ``resume_discussion``."""
+
+    mode: Literal["full", "human_followup"] | None
+    execution_state: DiscussionExecutionState | None = None
+    mentioned_handles: tuple[str, ...] = ()
+    trigger_text: str = ""
+    responders: tuple[tuple[str, bool], ...] = ()
+    human_message_id: str | None = None
+    target_thread_id: str | None = None
+    conversation_scope: ConversationScope = "general_discussion"
+    error_message: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -528,7 +548,23 @@ class DiscussionService:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._stop_events: dict[str, asyncio.Event] = {}
         self._active_typing: dict[str, set[str]] = {}
+        self._discussion_locks: dict[str, asyncio.Lock] = {}
         self._state_lock = asyncio.Lock()
+        self.recover_interrupted_discussions()
+
+    def _lock_for(self, discussion_id: str) -> asyncio.Lock:
+        return self._discussion_locks.setdefault(discussion_id, asyncio.Lock())
+
+    def recover_interrupted_discussions(self) -> list[str]:
+        """Reconcile any persisted ``running`` rows lacking a live worker idempotently."""
+        active_ids = [
+            discussion_id for discussion_id, task in self._tasks.items() if not task.done()
+        ]
+        return self._repo.recover_interrupted_discussions(
+            active_discussion_ids=active_ids,
+            recovery_reason=RESTART_RECOVERY_REASON,
+            now=datetime.now(UTC),
+        )
 
     @property
     def repository(self) -> SocietyRepository:
@@ -630,6 +666,7 @@ class DiscussionService:
             ],
             conversation_scope=opening_scope,
         )
+        initial_checkpoint = DiscussionExecutionState(mode="full", phase="initial")
         record = self._repo.create_discussion(
             discussion_id=discussion_id,
             creator_id=creator_id,
@@ -639,6 +676,7 @@ class DiscussionService:
             participants=participants,
             created_at=now,
             opening_message=opening_message,
+            execution_state=initial_checkpoint,
         )
         self._emit_persisted_event(
             discussion_id,
@@ -673,258 +711,447 @@ class DiscussionService:
         reply_to_message_id: str | None = None,
     ) -> DiscussionMessageRecord:
         """Persist a creator's follow-up comment and wake targeted or relevant inhabitants."""
-        record = self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
-        cleaned = content.strip()
-        routing = parse_mention_routing(cleaned)
-        direct_handles = list(routing.direct_handles)
-        now = datetime.now(UTC)
+        async with self._lock_for(discussion_id):
+            record = self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
+            cleaned = content.strip()
+            routing = parse_mention_routing(cleaned)
+            direct_handles = list(routing.direct_handles)
+            now = datetime.now(UTC)
 
-        await self._cancel_active_task(discussion_id)
-        record = self._repo.get_discussion_internal(discussion_id)
+            await self._cancel_active_task(discussion_id)
+            record = self._repo.get_discussion_internal(discussion_id)
 
-        human_msg_id = str(uuid4())
-        force_new = False
-        if direct_handles and reply_to_message_id is None:
-            addressed_set = {
-                author_id_for_handle(handle, author_type="inhabitant") for handle in direct_handles
-            }
-            sub_branch_msgs: dict[str, list[DiscussionMessageRecord]] = {}
-            for msg in record.messages:
-                tid = msg.thread_id or discussion_id
-                if tid != discussion_id:
-                    sub_branch_msgs.setdefault(tid, []).append(msg)
+            human_msg_id = str(uuid4())
+            force_new = False
+            if direct_handles and reply_to_message_id is None:
+                addressed_set = {
+                    author_id_for_handle(handle, author_type="inhabitant")
+                    for handle in direct_handles
+                }
+                sub_branch_msgs: dict[str, list[DiscussionMessageRecord]] = {}
+                for msg in record.messages:
+                    tid = msg.thread_id or discussion_id
+                    if tid != discussion_id:
+                        sub_branch_msgs.setdefault(tid, []).append(msg)
 
-            has_matching_direct_branch = any(
-                any(
-                    msg.conversation_scope == "direct_mention"
-                    and bool(msg.addressed_agent_ids)
-                    and set(msg.addressed_agent_ids) == addressed_set
-                    for msg in branch_msgs
+                has_matching_direct_branch = any(
+                    any(
+                        msg.conversation_scope == "direct_mention"
+                        and bool(msg.addressed_agent_ids)
+                        and set(msg.addressed_agent_ids) == addressed_set
+                        for msg in branch_msgs
+                    )
+                    and is_branch_topic_continuation(cleaned, branch_msgs)
+                    for branch_msgs in sub_branch_msgs.values()
                 )
-                and is_branch_topic_continuation(cleaned, branch_msgs)
-                for branch_msgs in sub_branch_msgs.values()
+                if not has_matching_direct_branch and record.messages:
+                    latest_tid = record.messages[-1].thread_id or discussion_id
+                    if latest_tid != discussion_id:
+                        latest_branch_msgs = sub_branch_msgs.get(latest_tid, [])
+                        latest_branch_inhabitants = {
+                            msg.author_id
+                            or author_id_for_handle(msg.author_handle, author_type=msg.author_type)
+                            for msg in latest_branch_msgs
+                            if msg.author_type == "inhabitant"
+                        }
+                        if not (
+                            latest_branch_inhabitants <= addressed_set
+                        ) or not is_branch_topic_continuation(cleaned, latest_branch_msgs):
+                            force_new = True
+
+            route = resolve_human_comment_route(
+                discussion_id=discussion_id,
+                new_message_id=human_msg_id,
+                existing_messages=record.messages,
+                direct_handles=direct_handles,
+                reply_to_message_id=reply_to_message_id,
+                content=cleaned,
+                force_new_branch=force_new,
             )
-            if not has_matching_direct_branch and record.messages:
-                latest_tid = record.messages[-1].thread_id or discussion_id
-                if latest_tid != discussion_id:
-                    latest_branch_msgs = sub_branch_msgs.get(latest_tid, [])
-                    latest_branch_inhabitants = {
-                        msg.author_id
-                        or author_id_for_handle(msg.author_handle, author_type=msg.author_type)
-                        for msg in latest_branch_msgs
-                        if msg.author_type == "inhabitant"
-                    }
-                    if not (
-                        latest_branch_inhabitants <= addressed_set
-                    ) or not is_branch_topic_continuation(cleaned, latest_branch_msgs):
-                        force_new = True
 
-        route = resolve_human_comment_route(
-            discussion_id=discussion_id,
-            new_message_id=human_msg_id,
-            existing_messages=record.messages,
-            direct_handles=direct_handles,
-            reply_to_message_id=reply_to_message_id,
-            content=cleaned,
-            force_new_branch=force_new,
-        )
-
-        responders: list[tuple[str, bool]]
-        if direct_handles:
-            responders = [(handle, True) for handle in direct_handles]
-            recipient_ids = list(route.recipient_agent_ids)
-        elif route.conversation_scope == "branch_reply":
-            msg_by_id = {msg.id: msg for msg in record.messages}
-            prioritized_handles: list[str] = []
-            if route.reply_to_message_id and route.reply_to_message_id in msg_by_id:
-                parent_msg = msg_by_id[route.reply_to_message_id]
-                if (
-                    parent_msg.author_type == "inhabitant"
-                    and parent_msg.author_handle in INHABITANTS_BY_HANDLE
-                ):
-                    prioritized_handles.append(parent_msg.author_handle)
-            for msg in reversed(record.messages):
-                if (msg.thread_id or discussion_id) != route.thread_id:
-                    continue
-                if msg.author_type == "inhabitant" and msg.author_handle in INHABITANTS_BY_HANDLE:
-                    if msg.author_handle not in prioritized_handles:
-                        prioritized_handles.append(msg.author_handle)
-                for aid in msg.addressed_agent_ids:
+            responders: list[tuple[str, bool]]
+            if direct_handles:
+                responders = [(handle, True) for handle in direct_handles]
+                recipient_ids = list(route.recipient_agent_ids)
+            elif route.conversation_scope == "branch_reply":
+                msg_by_id = {msg.id: msg for msg in record.messages}
+                prioritized_handles: list[str] = []
+                if route.reply_to_message_id and route.reply_to_message_id in msg_by_id:
+                    parent_msg = msg_by_id[route.reply_to_message_id]
                     if (
-                        (h := handle_for_author_id(aid)) is not None
+                        parent_msg.author_type == "inhabitant"
+                        and parent_msg.author_handle in INHABITANTS_BY_HANDLE
+                    ):
+                        prioritized_handles.append(parent_msg.author_handle)
+                for msg in reversed(record.messages):
+                    if (msg.thread_id or discussion_id) != route.thread_id:
+                        continue
+                    if (
+                        msg.author_type == "inhabitant"
+                        and msg.author_handle in INHABITANTS_BY_HANDLE
+                    ):
+                        if msg.author_handle not in prioritized_handles:
+                            prioritized_handles.append(msg.author_handle)
+                    for aid in msg.addressed_agent_ids:
+                        if (
+                            (h := handle_for_author_id(aid)) is not None
+                            and h in INHABITANTS_BY_HANDLE
+                            and h not in prioritized_handles
+                        ):
+                            prioritized_handles.append(h)
+                for agent_id in route.recipient_agent_ids:
+                    if (
+                        (h := handle_for_author_id(agent_id)) is not None
                         and h in INHABITANTS_BY_HANDLE
                         and h not in prioritized_handles
                     ):
                         prioritized_handles.append(h)
-            for agent_id in route.recipient_agent_ids:
-                if (
-                    (h := handle_for_author_id(agent_id)) is not None
-                    and h in INHABITANTS_BY_HANDLE
-                    and h not in prioritized_handles
-                ):
-                    prioritized_handles.append(h)
 
-            if prioritized_handles:
-                chosen_branch = prioritized_handles[:_MAX_MENTION_WAVE_FOLLOWUPS]
+                if prioritized_handles:
+                    chosen_branch = prioritized_handles[:_MAX_MENTION_WAVE_FOLLOWUPS]
+                else:
+                    states = self._repo.load_cognitive_states()
+                    chosen_branch = _select_followup_peers(
+                        question=cleaned or record.question,
+                        participants=record.participants,
+                        states=states,
+                        limit=_MAX_MENTION_WAVE_FOLLOWUPS,
+                    )
+                explicit_reply_parent_handle = (
+                    msg_by_id[reply_to_message_id].author_handle
+                    if reply_to_message_id is not None
+                    and reply_to_message_id in msg_by_id
+                    and msg_by_id[reply_to_message_id].author_type == "inhabitant"
+                    and msg_by_id[reply_to_message_id].author_handle in INHABITANTS_BY_HANDLE
+                    else None
+                )
+                if explicit_reply_parent_handle is not None:
+                    responders = [(explicit_reply_parent_handle, True)]
+                    recipient_ids = [
+                        author_id_for_handle(explicit_reply_parent_handle, author_type="inhabitant")
+                    ]
+                else:
+                    responders = [(handle, False) for handle in chosen_branch]
+                    recipient_ids = [
+                        author_id_for_handle(handle, author_type="inhabitant")
+                        for handle in chosen_branch
+                    ]
             else:
                 states = self._repo.load_cognitive_states()
-                chosen_branch = _select_followup_peers(
+                chosen_peers = _select_followup_peers(
                     question=cleaned or record.question,
                     participants=record.participants,
                     states=states,
                     limit=_MAX_MENTION_WAVE_FOLLOWUPS,
                 )
-            explicit_reply_parent_handle = (
-                msg_by_id[reply_to_message_id].author_handle
-                if reply_to_message_id is not None
-                and reply_to_message_id in msg_by_id
-                and msg_by_id[reply_to_message_id].author_type == "inhabitant"
-                and msg_by_id[reply_to_message_id].author_handle in INHABITANTS_BY_HANDLE
-                else None
-            )
-            if explicit_reply_parent_handle is not None:
-                responders = [(explicit_reply_parent_handle, True)]
-                recipient_ids = [
-                    author_id_for_handle(explicit_reply_parent_handle, author_type="inhabitant")
-                ]
-            else:
-                responders = [(handle, False) for handle in chosen_branch]
+                responders = [(handle, False) for handle in chosen_peers]
                 recipient_ids = [
                     author_id_for_handle(handle, author_type="inhabitant")
-                    for handle in chosen_branch
+                    for handle in chosen_peers
                 ]
-        else:
-            states = self._repo.load_cognitive_states()
-            chosen_peers = _select_followup_peers(
-                question=cleaned or record.question,
-                participants=record.participants,
-                states=states,
-                limit=_MAX_MENTION_WAVE_FOLLOWUPS,
+
+            updated_participants = list(record.participants)
+            for mentioned in direct_handles:
+                if mentioned not in updated_participants:
+                    updated_participants.append(mentioned)
+
+            followup_checkpoint = DiscussionExecutionState(
+                mode="human_followup",
+                phase="followup",
+                human_message_id=human_msg_id,
+                target_thread_id=route.thread_id,
+                reply_to_message_id=route.reply_to_message_id,
+                conversation_scope=route.conversation_scope,
+                mentioned_handles=list(direct_handles),
+                responders=[
+                    CheckpointResponder(handle=handle, is_mentioned=is_mentioned)
+                    for handle, is_mentioned in responders
+                ],
+                completed_followup_handles=[],
             )
-            responders = [(handle, False) for handle in chosen_peers]
-            recipient_ids = [
-                author_id_for_handle(handle, author_type="inhabitant") for handle in chosen_peers
-            ]
-
-        updated_participants = list(record.participants)
-        for mentioned in direct_handles:
-            if mentioned not in updated_participants:
-                updated_participants.append(mentioned)
-
-        msg = self._repo.append_message(
-            discussion_id=discussion_id,
-            message_id=human_msg_id,
-            author_handle="you",
-            author_type="human",
-            content=cleaned,
-            phase="human",
-            created_at=now,
-            author_id=author_id_for_handle("you", author_type="human"),
-            visibility=record.visibility,
-            event_type=route.event_type,
-            reply_to_message_id=route.reply_to_message_id,
-            thread_id=route.thread_id,
-            addressed_agent_ids=list(route.addressed_agent_ids),
-            recipient_agent_ids=recipient_ids,
-            conversation_scope=route.conversation_scope,
-        )
-        self._repo.update_discussion_state(
-            discussion_id,
-            status="running",
-            error=None,
-            update_error=True,
-            participants=updated_participants,
-            updated_at=now,
-        )
-        self._emit_persisted_event(
-            discussion_id,
-            "message",
-            _message_to_sse_payload(msg),
-            created_at=now,
-        )
-        self._emit_persisted_event(
-            discussion_id,
-            "routing",
-            {
-                "message_id": msg.id,
-                "thread_id": msg.thread_id,
-                "reply_to_message_id": msg.reply_to_message_id,
-                "conversation_scope": msg.conversation_scope,
-                "addressed_agent_ids": list(msg.addressed_agent_ids),
-                "recipient_agent_ids": list(msg.recipient_agent_ids),
-                "direct_handles": direct_handles,
-                "incidental_handles": list(routing.incidental_handles),
-            },
-            created_at=now,
-        )
-        self._emit_persisted_event(
-            discussion_id,
-            "status",
-            {"status": "running"},
-            created_at=now,
-        )
-        self._launch_background_run(
-            discussion_id,
-            mode="human_followup",
-            mentioned_handles=direct_handles,
-            trigger_text=cleaned,
-            responders=responders,
-            human_message_id=msg.id,
-            target_thread_id=route.thread_id,
-            conversation_scope=route.conversation_scope,
-        )
-        return msg
+            msg = self._repo.record_human_comment(
+                discussion_id=discussion_id,
+                message_id=human_msg_id,
+                content=cleaned,
+                created_at=now,
+                author_id=author_id_for_handle("you", author_type="human"),
+                visibility=record.visibility,
+                event_type=route.event_type,
+                reply_to_message_id=route.reply_to_message_id,
+                thread_id=route.thread_id,
+                addressed_agent_ids=list(route.addressed_agent_ids),
+                recipient_agent_ids=recipient_ids,
+                conversation_scope=route.conversation_scope,
+                participants=updated_participants,
+                execution_state=followup_checkpoint,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "message",
+                _message_to_sse_payload(msg),
+                created_at=now,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "routing",
+                {
+                    "message_id": msg.id,
+                    "thread_id": msg.thread_id,
+                    "reply_to_message_id": msg.reply_to_message_id,
+                    "conversation_scope": msg.conversation_scope,
+                    "addressed_agent_ids": list(msg.addressed_agent_ids),
+                    "recipient_agent_ids": list(msg.recipient_agent_ids),
+                    "direct_handles": direct_handles,
+                    "incidental_handles": list(routing.incidental_handles),
+                },
+                created_at=now,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "status",
+                {"status": "running"},
+                created_at=now,
+            )
+            self._launch_background_run(
+                discussion_id,
+                mode="human_followup",
+                mentioned_handles=direct_handles,
+                trigger_text=cleaned,
+                responders=responders,
+                human_message_id=msg.id,
+                target_thread_id=route.thread_id,
+                conversation_scope=route.conversation_scope,
+            )
+            return msg
 
     async def stop_discussion(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord:
         """Cancel any active generation task cleanly and mark the discussion stopped."""
-        self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
-        await self._cancel_active_task(discussion_id)
-        await self._clear_typing_indicators(discussion_id)
-        now = datetime.now(UTC)
-        self._repo.update_discussion_state(
-            discussion_id,
-            status="stopped",
-            updated_at=now,
+        async with self._lock_for(discussion_id):
+            self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
+            await self._cancel_active_task(discussion_id)
+            await self._clear_typing_indicators(discussion_id)
+            now = datetime.now(UTC)
+            self._repo.update_discussion_state(
+                discussion_id,
+                status="stopped",
+                error=None,
+                update_error=True,
+                updated_at=now,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "status",
+                {"status": "stopped"},
+                created_at=now,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "completed",
+                {"status": "stopped"},
+                created_at=now,
+            )
+            return self._repo.get_discussion_internal(discussion_id)
+
+    def _resolve_resume_plan(self, record: DiscussionRecord) -> _ResumePlan:
+        """Determine the exact interrupted operation from checkpoint or unambiguous legacy rows."""
+        if record.execution_state is not None:
+            exec_state = record.execution_state
+            if exec_state.mode == "full":
+                return _ResumePlan(mode="full", execution_state=exec_state)
+
+            human_msg = next(
+                (m for m in record.messages if m.id == exec_state.human_message_id),
+                None,
+            )
+            if human_msg is None:
+                return _ResumePlan(
+                    mode=None,
+                    error_message=(
+                        "Cannot resume interrupted follow-up because the pending human "
+                        "comment is missing."
+                    ),
+                )
+            responders = tuple(
+                (item.handle, item.is_mentioned)
+                for item in exec_state.responders
+                if item.handle in INHABITANTS_BY_HANDLE
+            )
+            return _ResumePlan(
+                mode="human_followup",
+                execution_state=exec_state,
+                mentioned_handles=tuple(exec_state.mentioned_handles),
+                trigger_text=human_msg.content,
+                responders=responders,
+                human_message_id=human_msg.id,
+                target_thread_id=exec_state.target_thread_id or human_msg.thread_id or record.id,
+                conversation_scope=exec_state.conversation_scope,
+            )
+
+        # Case E: Legacy records without persisted execution_state_json.
+        if not record.messages:
+            return _ResumePlan(
+                mode=None,
+                error_message="Cannot safely resume legacy discussion without persisted messages.",
+            )
+
+        last_human = next(
+            (
+                m
+                for m in reversed(record.messages)
+                if m.author_type == "human" and m.phase == "human"
+            ),
+            None,
         )
-        self._emit_persisted_event(
-            discussion_id,
-            "status",
-            {"status": "stopped"},
-            created_at=now,
+        if last_human is not None:
+            msgs_after = [
+                m
+                for m in record.messages
+                if m.sequence_number > last_human.sequence_number and m.author_type == "inhabitant"
+            ]
+            addressed = [
+                h
+                for aid in last_human.addressed_agent_ids
+                if (h := handle_for_author_id(aid)) is not None and h in INHABITANTS_BY_HANDLE
+            ]
+            recipients = [
+                h
+                for aid in last_human.recipient_agent_ids
+                if (h := handle_for_author_id(aid)) is not None and h in INHABITANTS_BY_HANDLE
+            ]
+            direct_handles = list(parse_mention_routing(last_human.content).direct_handles)
+
+            if addressed:
+                responders_list = [(h, True) for h in addressed]
+            elif direct_handles:
+                responders_list = [(h, True) for h in direct_handles]
+            elif recipients:
+                msg_by_id = {m.id: m for m in record.messages}
+                parent_msg = (
+                    msg_by_id.get(last_human.reply_to_message_id)
+                    if last_human.reply_to_message_id
+                    else None
+                )
+                explicit_parent_is_mention = bool(
+                    parent_msg is not None
+                    and parent_msg.author_type == "inhabitant"
+                    and len(recipients) == 1
+                    and recipients[0] == parent_msg.author_handle
+                )
+                responders_list = [(h, explicit_parent_is_mention) for h in recipients]
+            else:
+                return _ResumePlan(
+                    mode=None,
+                    error_message=(
+                        "Cannot safely determine the remaining follow-up recipients for this "
+                        "legacy discussion. Post a new comment or @mention to continue."
+                    ),
+                )
+
+            target_handles = {h for h, _ in responders_list}
+            completed_handles: list[str] = []
+            for msg in msgs_after:
+                if (
+                    msg.author_handle in target_handles
+                    and msg.author_handle not in completed_handles
+                ):
+                    completed_handles.append(msg.author_handle)
+
+            synthesized = DiscussionExecutionState(
+                mode="human_followup",
+                phase="followup",
+                human_message_id=last_human.id,
+                target_thread_id=last_human.thread_id or record.id,
+                reply_to_message_id=last_human.reply_to_message_id,
+                conversation_scope=last_human.conversation_scope,
+                mentioned_handles=list(addressed or direct_handles),
+                responders=[
+                    CheckpointResponder(handle=h, is_mentioned=m) for h, m in responders_list
+                ],
+                completed_followup_handles=completed_handles,
+            )
+            return _ResumePlan(
+                mode="human_followup",
+                execution_state=synthesized,
+                mentioned_handles=tuple(addressed or direct_handles),
+                trigger_text=last_human.content,
+                responders=tuple(responders_list),
+                human_message_id=last_human.id,
+                target_thread_id=last_human.thread_id or record.id,
+                conversation_scope=last_human.conversation_scope,
+            )
+
+        if not record.participants:
+            return _ResumePlan(
+                mode=None,
+                error_message="Cannot safely resume legacy discussion without participants.",
+            )
+
+        already_initial = {m.author_handle for m in record.messages if m.phase == "initial"}
+        pending_initial = [h for h in record.participants if h not in already_initial]
+        synthesized_full = DiscussionExecutionState(
+            mode="full",
+            phase="initial" if pending_initial else "social",
+            completed_initial_handles=[h for h in record.participants if h in already_initial],
         )
-        self._emit_persisted_event(
-            discussion_id,
-            "completed",
-            {"status": "stopped"},
-            created_at=now,
-        )
-        return self._repo.get_discussion_internal(discussion_id)
+        return _ResumePlan(mode="full", execution_state=synthesized_full)
 
     async def resume_discussion(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord:
-        """Reset transient pause errors and resume an incomplete discussion cleanly."""
-        record = self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
-        await self._cancel_active_task(discussion_id)
-        now = datetime.now(UTC)
-        self._repo.update_discussion_state(
-            discussion_id,
-            status="running",
-            error=None,
-            update_error=True,
-            updated_at=now,
-        )
-        self._emit_persisted_event(
-            discussion_id,
-            "status",
-            {"status": "running"},
-            created_at=now,
-        )
-        mode = (
-            "full"
-            if record.status in {"paused_no_model", "stopped", "failed"}
-            else "human_followup"
-        )
-        self._launch_background_run(discussion_id, mode=mode)
-        return self._repo.get_discussion_internal(discussion_id)
+        """Reset transient pause errors and resume the exact interrupted operation cleanly."""
+        async with self._lock_for(discussion_id):
+            record = self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
+            active_task = self._tasks.get(discussion_id)
+            if active_task is not None and not active_task.done():
+                return self._repo.get_discussion_internal(discussion_id)
+
+            if record.status == "completed" and record.execution_state is None:
+                return record
+
+            plan = self._resolve_resume_plan(record)
+            if plan.mode is None:
+                now = datetime.now(UTC)
+                err = plan.error_message or "Cannot safely determine how to resume this discussion."
+                self._repo.update_discussion_state(
+                    discussion_id,
+                    status="failed",
+                    error=err,
+                    update_error=True,
+                    updated_at=now,
+                )
+                self._emit_persisted_event(
+                    discussion_id,
+                    "status",
+                    {"status": "failed"},
+                    created_at=now,
+                )
+                return self._repo.get_discussion_internal(discussion_id)
+
+            now = datetime.now(UTC)
+            self._repo.update_discussion_state(
+                discussion_id,
+                status="running",
+                error=None,
+                update_error=True,
+                execution_state=plan.execution_state,
+                update_execution_state=True,
+                updated_at=now,
+            )
+            self._emit_persisted_event(
+                discussion_id,
+                "status",
+                {"status": "running"},
+                created_at=now,
+            )
+            self._launch_background_run(
+                discussion_id,
+                mode=plan.mode,
+                mentioned_handles=plan.mentioned_handles,
+                trigger_text=plan.trigger_text,
+                responders=plan.responders,
+                human_message_id=plan.human_message_id,
+                target_thread_id=plan.target_thread_id,
+                conversation_scope=plan.conversation_scope,
+            )
+            return self._repo.get_discussion_internal(discussion_id)
 
     async def subscribe_events(
         self,
@@ -950,6 +1177,14 @@ class DiscussionService:
             active_task = self._tasks.get(discussion_id)
             is_running = active_task is not None and not active_task.done()
 
+            if current.status == "running" and not is_running:
+                self.recover_interrupted_discussions()
+                recovered_events = self._repo.list_sse_events(discussion_id, after_seq=highest_seq)
+                for ev in recovered_events:
+                    highest_seq = max(highest_seq, ev.seq)
+                    yield StreamEnvelope(event=ev.event_type, data=ev.data, seq=ev.seq)
+                current = self._repo.get_discussion_internal(discussion_id)
+
             if current.status in _TERMINAL_STATUSES and not is_running and queue.empty():
                 return
 
@@ -960,6 +1195,12 @@ class DiscussionService:
                     current = self._repo.get_discussion_internal(discussion_id)
                     active_task = self._tasks.get(discussion_id)
                     is_running = active_task is not None and not active_task.done()
+                    if current.status == "running" and not is_running:
+                        self.recover_interrupted_discussions()
+                        for ev in self._repo.list_sse_events(discussion_id, after_seq=highest_seq):
+                            highest_seq = max(highest_seq, ev.seq)
+                            yield StreamEnvelope(event=ev.event_type, data=ev.data, seq=ev.seq)
+                        return
                     if current.status in _TERMINAL_STATUSES and not is_running and queue.empty():
                         return
                     yield StreamEnvelope(event="__ping__", data={})
@@ -1220,6 +1461,18 @@ class DiscussionService:
                 )
         return result.text
 
+    def _update_execution_checkpoint(
+        self,
+        discussion_id: str,
+        exec_state: DiscussionExecutionState | None,
+    ) -> None:
+        self._repo.update_discussion_state(
+            discussion_id,
+            execution_state=exec_state,
+            update_execution_state=True,
+            updated_at=datetime.now(UTC),
+        )
+
     def _append_and_broadcast_message(
         self,
         *,
@@ -1230,6 +1483,8 @@ class DiscussionService:
         message_id: str | None = None,
         route: BranchRouteDecision | None = None,
         visibility: Visibility | None = None,
+        execution_state: DiscussionExecutionState | None = None,
+        update_execution_state: bool = False,
     ) -> DiscussionMessageRecord:
         now = datetime.now(UTC)
         resolved_msg_id = message_id or str(uuid4())
@@ -1251,6 +1506,8 @@ class DiscussionService:
             conversation_scope=(
                 route.conversation_scope if route is not None else "general_discussion"
             ),
+            execution_state=execution_state,
+            update_execution_state=update_execution_state,
         )
         self._emit_persisted_event(
             discussion_id,
@@ -1403,107 +1660,144 @@ class DiscussionService:
         root_is_direct_mention = (
             root_msg is not None and root_msg.conversation_scope == "direct_mention"
         )
+        exec_state = record.execution_state or DiscussionExecutionState(
+            mode="full", phase="initial"
+        )
 
-        # Phase 1: strictly isolated independent initial opinions.
-        already_initial = {msg.author_handle for msg in record.messages if msg.phase == "initial"}
-        pending_initial = [h for h in record.participants if h not in already_initial]
+        if exec_state.phase == "initial":
+            # Phase 1: strictly isolated independent initial opinions.
+            already_initial = {
+                msg.author_handle for msg in record.messages if msg.phase == "initial"
+            } | set(exec_state.completed_initial_handles)
+            pending_initial = [h for h in record.participants if h not in already_initial]
 
-        # Build ALL Phase 1 prompts BEFORE executing any Phase 1 call (total Phase 1 isolation).
-        isolated_prompts: list[tuple[str, ModelCallRequest]] = []
-        for handle in pending_initial:
-            defn = INHABITANTS_BY_HANDLE[handle]
-            state = states[defn.profile.agent_id]
-            memories = self._retrieve_public_memories_for_agent(
-                state,
-                query_text=record.question,
-                topic_key=record.topic_key,
-                intent=intent,
-                exclude_discussion_id=record.id,
-            )
-            prompt_messages = build_initial_opinion_prompt(
-                question=record.question,
-                topic_key=record.topic_key,
-                state=state,
-                memories=memories,
-                research=research,
-                intent=intent,
-            )
-            budget = compute_generation_budget(state, intent=intent, mode="initial")
-            isolated_prompts.append(
-                (
-                    handle,
-                    ModelCallRequest(
-                        messages=prompt_messages,
-                        visibility=record.visibility,
-                        task_type="initial_opinion",
-                        agent_handle=handle,
-                        temperature=budget.temperature,
-                        max_tokens=budget.max_tokens,
-                        response_format_json=False,
-                    ),
+            # Build ALL Phase 1 prompts BEFORE executing any Phase 1 call (total Phase 1 isolation).
+            isolated_prompts: list[tuple[str, ModelCallRequest]] = []
+            for handle in pending_initial:
+                defn = INHABITANTS_BY_HANDLE[handle]
+                state = states[defn.profile.agent_id]
+                memories = self._retrieve_public_memories_for_agent(
+                    state,
+                    query_text=record.question,
+                    topic_key=record.topic_key,
+                    intent=intent,
+                    exclude_discussion_id=record.id,
                 )
-            )
-
-        for handle, request in isolated_prompts:
-            if stop_event.is_set():
-                return
-            await self._set_typing(discussion_id, handle, True)
-            try:
-                raw_text = await self._invoke_and_record(
-                    discussion_id=discussion_id,
-                    agent_handle=handle,
-                    task_type="initial_opinion",
-                    request=request,
+                prompt_messages = build_initial_opinion_prompt(
+                    question=record.question,
+                    topic_key=record.topic_key,
+                    state=state,
+                    memories=memories,
+                    research=research,
+                    intent=intent,
                 )
-            finally:
-                await self._set_typing(discussion_id, handle, False)
-
-            if stop_event.is_set():
-                return
-            cleaned = clean_comment_text(raw_text, author_handle=handle)
-            if cleaned:
-                latest_record = self._repo.get_discussion_internal(discussion_id)
-                reply_id = str(uuid4())
-                if root_is_direct_mention and root_msg is not None:
-                    route = BranchRouteDecision(
-                        thread_id=discussion_id,
-                        reply_to_message_id=root_msg.id,
-                        conversation_scope="direct_mention",
-                        addressed_agent_ids=tuple(
-                            author_id_for_handle(h, author_type="inhabitant")
-                            for h in parse_mentions(cleaned)
+                budget = compute_generation_budget(state, intent=intent, mode="initial")
+                isolated_prompts.append(
+                    (
+                        handle,
+                        ModelCallRequest(
+                            messages=prompt_messages,
+                            visibility=record.visibility,
+                            task_type="initial_opinion",
+                            agent_handle=handle,
+                            temperature=budget.temperature,
+                            max_tokens=budget.max_tokens,
+                            response_format_json=False,
                         ),
-                        recipient_agent_ids=(author_id_for_handle("you", author_type="human"),),
-                        event_type="direct_reply",
+                    )
+                )
+
+            for handle, request in isolated_prompts:
+                if stop_event.is_set():
+                    return
+                await self._set_typing(discussion_id, handle, True)
+                try:
+                    raw_text = await self._invoke_and_record(
+                        discussion_id=discussion_id,
+                        agent_handle=handle,
+                        task_type="initial_opinion",
+                        request=request,
+                    )
+                finally:
+                    await self._set_typing(discussion_id, handle, False)
+
+                if stop_event.is_set():
+                    return
+                cleaned = clean_comment_text(raw_text, author_handle=handle)
+                completed_initial = list(exec_state.completed_initial_handles)
+                if handle not in completed_initial:
+                    completed_initial.append(handle)
+                exec_state = exec_state.model_copy(
+                    update={"completed_initial_handles": completed_initial}
+                )
+                if cleaned:
+                    latest_record = self._repo.get_discussion_internal(discussion_id)
+                    reply_id = str(uuid4())
+                    if root_is_direct_mention and root_msg is not None:
+                        route = BranchRouteDecision(
+                            thread_id=discussion_id,
+                            reply_to_message_id=root_msg.id,
+                            conversation_scope="direct_mention",
+                            addressed_agent_ids=tuple(
+                                author_id_for_handle(h, author_type="inhabitant")
+                                for h in parse_mentions(cleaned)
+                            ),
+                            recipient_agent_ids=(author_id_for_handle("you", author_type="human"),),
+                            event_type="direct_reply",
+                        )
+                    else:
+                        route = resolve_inhabitant_reply_route(
+                            discussion_id=discussion_id,
+                            new_message_id=reply_id,
+                            author_handle=handle,
+                            phase="initial",
+                            existing_messages=latest_record.messages,
+                            content=cleaned,
+                        )
+                    self._append_and_broadcast_message(
+                        discussion_id=discussion_id,
+                        author_handle=handle,
+                        content=cleaned,
+                        phase="initial",
+                        message_id=reply_id,
+                        route=route,
+                        visibility=latest_record.visibility,
+                        execution_state=exec_state,
+                        update_execution_state=True,
                     )
                 else:
-                    route = resolve_inhabitant_reply_route(
-                        discussion_id=discussion_id,
-                        new_message_id=reply_id,
-                        author_handle=handle,
-                        phase="initial",
-                        existing_messages=latest_record.messages,
-                        content=cleaned,
-                    )
-                self._append_and_broadcast_message(
-                    discussion_id=discussion_id,
-                    author_handle=handle,
-                    content=cleaned,
-                    phase="initial",
-                    message_id=reply_id,
-                    route=route,
-                    visibility=latest_record.visibility,
-                )
+                    self._update_execution_checkpoint(discussion_id, exec_state)
+
+            should_run_social = (
+                not root_is_direct_mention
+                and intent.allow_social_phase
+                and intent.max_social_turns > 0
+            )
+            exec_state = exec_state.model_copy(
+                update={"phase": "social" if should_run_social else "finalizing"}
+            )
+            self._update_execution_checkpoint(discussion_id, exec_state)
 
         # Phase 2: chronological bounded social rounds gated by intent and direct mentions.
-        if not root_is_direct_mention and intent.allow_social_phase and intent.max_social_turns > 0:
-            await self._run_social_rounds(
+        if (
+            exec_state.phase == "social"
+            and not root_is_direct_mention
+            and intent.allow_social_phase
+            and intent.max_social_turns > 0
+        ):
+            exec_state = await self._run_social_rounds(
                 discussion_id=discussion_id,
                 stop_event=stop_event,
                 states=states,
                 max_turns=min(_MAX_SOCIAL_TURNS, intent.max_social_turns),
                 intent=intent,
+                exec_state=exec_state,
             )
+            if stop_event.is_set():
+                return
+            exec_state = exec_state.model_copy(update={"phase": "finalizing"})
+            self._update_execution_checkpoint(discussion_id, exec_state)
+
         if stop_event.is_set():
             return
 
@@ -1517,10 +1811,12 @@ class DiscussionService:
         states: dict[UUID, InhabitantCognitiveState],
         max_turns: int,
         intent: SocialIntentProfile | None = None,
-    ) -> None:
+        exec_state: DiscussionExecutionState | None = None,
+    ) -> DiscussionExecutionState:
+        resolved_exec = exec_state or DiscussionExecutionState(mode="full", phase="social")
         record = self._repo.get_discussion_internal(discussion_id)
         if len(record.participants) < 2:
-            return
+            return resolved_exec
         resolved_intent = intent or classify_social_intent(record.question)
 
         social_counts: dict[str, int] = {h: 0 for h in record.participants}
@@ -1530,12 +1826,12 @@ class DiscussionService:
 
         existing_social = sum(social_counts.values())
         turns_remaining = max(0, max_turns - existing_social)
-        consecutive_silences = 0
-        attempted_since_last_msg: set[str] = set()
+        consecutive_silences = resolved_exec.consecutive_silences
+        attempted_since_last_msg: set[str] = set(resolved_exec.attempted_social_handles)
 
         for _ in range(turns_remaining * 3):
             if stop_event.is_set() or turns_remaining <= 0:
-                return
+                return resolved_exec
 
             record = self._repo.get_discussion_internal(discussion_id)
             latest_msg = record.messages[-1] if record.messages else None
@@ -1572,7 +1868,7 @@ class DiscussionService:
                 candidates.append((score, handle))
 
             if not candidates:
-                return
+                return resolved_exec
 
             candidates.sort(key=lambda item: (-item[0], item[1]))
             chosen_handle = candidates[0][1]
@@ -1641,8 +1937,15 @@ class DiscussionService:
                 explicitly_mentioned=False,
             ):
                 consecutive_silences += 1
+                resolved_exec = resolved_exec.model_copy(
+                    update={
+                        "attempted_social_handles": sorted(attempted_since_last_msg),
+                        "consecutive_silences": consecutive_silences,
+                    }
+                )
+                self._update_execution_checkpoint(discussion_id, resolved_exec)
                 if consecutive_silences >= 3:
-                    return
+                    return resolved_exec
                 continue
 
             await self._set_typing(discussion_id, chosen_handle, True)
@@ -1657,7 +1960,7 @@ class DiscussionService:
                 await self._set_typing(discussion_id, chosen_handle, False)
 
             if stop_event.is_set():
-                return
+                return resolved_exec
 
             decision = parse_social_decision(
                 raw_text,
@@ -1670,14 +1973,27 @@ class DiscussionService:
                 or _is_near_duplicate_reply(decision.reply, record.messages)
             ):
                 consecutive_silences += 1
+                resolved_exec = resolved_exec.model_copy(
+                    update={
+                        "attempted_social_handles": sorted(attempted_since_last_msg),
+                        "consecutive_silences": consecutive_silences,
+                    }
+                )
+                self._update_execution_checkpoint(discussion_id, resolved_exec)
                 if consecutive_silences >= 3:
-                    return
+                    return resolved_exec
                 continue
 
             consecutive_silences = 0
             attempted_since_last_msg.clear()
             social_counts[chosen_handle] = social_counts.get(chosen_handle, 0) + 1
             turns_remaining -= 1
+            resolved_exec = resolved_exec.model_copy(
+                update={
+                    "attempted_social_handles": [],
+                    "consecutive_silences": 0,
+                }
+            )
             latest_record = self._repo.get_discussion_internal(discussion_id)
             reply_id = str(uuid4())
             route_messages = (
@@ -1708,7 +2024,10 @@ class DiscussionService:
                 message_id=reply_id,
                 route=reply_route,
                 visibility=latest_record.visibility,
+                execution_state=resolved_exec,
+                update_execution_state=True,
             )
+        return resolved_exec
 
     async def _run_human_followup_wave(
         self,
@@ -1809,214 +2128,279 @@ class DiscussionService:
 
         is_ack_turn = is_acknowledgment_message(effective_trigger)
 
-        # Simultaneous multi-mention isolation: prepare all direct-mention prompts from the
-        # exact same pre-reply snapshot before invoking the model for any recipient.
-        direct_handles = [handle for handle, is_mentioned in scheduled if is_mentioned]
-        if direct_handles:
-            snapshot_record = record
-            prepared_direct: list[tuple[str, ModelCallRequest, list[ThreadContextMessage]]] = []
-            for handle in direct_handles:
-                defn = INHABITANTS_BY_HANDLE[handle]
-                state = states[defn.profile.agent_id]
-                request, scoped_msgs = self._build_social_request(
-                    record=snapshot_record,
-                    handle=handle,
-                    state=state,
-                    states=states,
-                    intent=intent,
-                    explicitly_mentioned=True,
-                    target_thread_id=resolved_thread_id,
-                    reply_to_message_id=resolved_human_id,
-                    conversation_scope=resolved_scope,
-                    addressed_handles=direct_handles,
-                    query_text=(
-                        effective_trigger
-                        if (intent.gate_professional_expertise or thread_switched)
-                        else f"{effective_trigger} {snapshot_record.question}".strip()
-                    ),
-                    trigger_text=effective_trigger,
-                )
-                prepared_direct.append((handle, request, scoped_msgs))
+        exec_state = record.execution_state
+        if (
+            exec_state is None
+            or exec_state.mode != "human_followup"
+            or (resolved_human_id is not None and exec_state.human_message_id != resolved_human_id)
+        ):
+            exec_state = DiscussionExecutionState(
+                mode="human_followup",
+                phase="followup",
+                human_message_id=resolved_human_id,
+                target_thread_id=resolved_thread_id,
+                reply_to_message_id=human_msg.reply_to_message_id if human_msg else None,
+                conversation_scope=resolved_scope,
+                mentioned_handles=list(mentioned_handles),
+                responders=[
+                    CheckpointResponder(handle=handle, is_mentioned=is_mentioned)
+                    for handle, is_mentioned in scheduled
+                ],
+                completed_followup_handles=[],
+            )
 
-            for handle, request, scoped_msgs in prepared_direct:
-                if stop_event.is_set():
-                    return
-                await self._set_typing(discussion_id, handle, True)
-                try:
-                    raw_text = await self._invoke_and_record(
-                        discussion_id=discussion_id,
-                        agent_handle=handle,
-                        task_type="mention_reply",
-                        request=request,
+        if exec_state.phase != "finalizing":
+            done_handles: set[str] = set(exec_state.completed_followup_handles)
+            if human_msg is not None:
+                for msg in record.messages:
+                    if (
+                        msg.sequence_number > human_msg.sequence_number
+                        and msg.author_type == "inhabitant"
+                        and (
+                            msg.reply_to_message_id == human_msg.id
+                            or (msg.thread_id or discussion_id) == resolved_thread_id
+                        )
+                    ):
+                        done_handles.add(msg.author_handle)
+
+            # Simultaneous multi-mention isolation: prepare all direct-mention prompts from the
+            # exact same pre-reply snapshot before invoking the model for any recipient.
+            direct_handles = [handle for handle, is_mentioned in scheduled if is_mentioned]
+            if direct_handles:
+                pending_direct = [handle for handle in direct_handles if handle not in done_handles]
+                snapshot_record = record
+                prepared_direct: list[tuple[str, ModelCallRequest, list[ThreadContextMessage]]] = []
+                for handle in pending_direct:
+                    defn = INHABITANTS_BY_HANDLE[handle]
+                    state = states[defn.profile.agent_id]
+                    request, scoped_msgs = self._build_social_request(
+                        record=snapshot_record,
+                        handle=handle,
+                        state=state,
+                        states=states,
+                        intent=intent,
+                        explicitly_mentioned=True,
+                        target_thread_id=resolved_thread_id,
+                        reply_to_message_id=resolved_human_id,
+                        conversation_scope=resolved_scope,
+                        addressed_handles=direct_handles,
+                        query_text=(
+                            effective_trigger
+                            if (intent.gate_professional_expertise or thread_switched)
+                            else f"{effective_trigger} {snapshot_record.question}".strip()
+                        ),
+                        trigger_text=effective_trigger,
                     )
+                    prepared_direct.append((handle, request, scoped_msgs))
+
+                for handle, request, scoped_msgs in prepared_direct:
+                    if stop_event.is_set():
+                        return
+                    await self._set_typing(discussion_id, handle, True)
+                    try:
+                        raw_text = await self._invoke_and_record(
+                            discussion_id=discussion_id,
+                            agent_handle=handle,
+                            task_type="mention_reply",
+                            request=request,
+                        )
+                        if stop_event.is_set():
+                            return
+                        decision = parse_social_decision(
+                            raw_text,
+                            author_handle=handle,
+                            force_respond_on_mention=not is_ack_turn,
+                        )
+                        is_empty = not decision.should_respond or not decision.reply
+                        is_self_dup = bool(
+                            decision.reply
+                            and _is_near_duplicate_reply(
+                                decision.reply,
+                                scoped_msgs,
+                                author_handle=handle,
+                                jaccard_threshold=0.72,
+                            )
+                        )
+                        if (is_empty and not is_ack_turn) or is_self_dup:
+                            retry_note = (
+                                "Your previous draft was empty. Write a brief, natural "
+                                "1-2 sentence reply directly addressing u/you."
+                                if is_empty
+                                else "Your previous draft repeated your earlier comment verbatim. "
+                                "Write a fresh, non-repetitive 1-2 sentence reply addressing "
+                                "u/you's specific point without repeating earlier wording or "
+                                "bouncing the same question back."
+                            )
+                            retry_messages = tuple(
+                                ChatMessage(
+                                    role=m.role,
+                                    content=f"{m.content}\n\n{retry_note}",
+                                )
+                                if idx == len(request.messages) - 1
+                                else m
+                                for idx, m in enumerate(request.messages)
+                            )
+                            retry_request = ModelCallRequest(
+                                messages=retry_messages,
+                                visibility=request.visibility,
+                                task_type=request.task_type,
+                                agent_handle=request.agent_handle,
+                                temperature=min(0.9, round(request.temperature + 0.12, 2)),
+                                max_tokens=request.max_tokens,
+                                response_format_json=request.response_format_json,
+                                preferred_model=request.preferred_model,
+                                preferred_provider=request.preferred_provider,
+                                response_json_schema=request.response_json_schema,
+                            )
+                            retry_raw = await self._invoke_and_record(
+                                discussion_id=discussion_id,
+                                agent_handle=handle,
+                                task_type="mention_reply",
+                                request=retry_request,
+                            )
+                            if stop_event.is_set():
+                                return
+                            decision = parse_social_decision(
+                                retry_raw,
+                                author_handle=handle,
+                                force_respond_on_mention=not is_ack_turn,
+                            )
+                    finally:
+                        await self._set_typing(discussion_id, handle, False)
+
+                    completed_followups = list(exec_state.completed_followup_handles)
+                    if handle not in completed_followups:
+                        completed_followups.append(handle)
+                    exec_state = exec_state.model_copy(
+                        update={"completed_followup_handles": completed_followups}
+                    )
+                    if decision.should_respond and decision.reply:
+                        latest_record = self._repo.get_discussion_internal(discussion_id)
+                        reply_id = str(uuid4())
+                        reply_route = resolve_inhabitant_reply_route(
+                            discussion_id=discussion_id,
+                            new_message_id=reply_id,
+                            author_handle=handle,
+                            phase="social",
+                            existing_messages=latest_record.messages,
+                            target_message=human_msg,
+                            explicitly_mentioned=True,
+                            addressed_handles=parse_mentions(decision.reply),
+                            content=decision.reply,
+                        )
+                        self._append_and_broadcast_message(
+                            discussion_id=discussion_id,
+                            author_handle=handle,
+                            content=decision.reply,
+                            phase="social",
+                            message_id=reply_id,
+                            route=reply_route,
+                            visibility=latest_record.visibility,
+                            execution_state=exec_state,
+                            update_execution_state=True,
+                        )
+                    else:
+                        self._update_execution_checkpoint(discussion_id, exec_state)
+            else:
+                for handle, _ in scheduled:
+                    if handle in done_handles:
+                        continue
+                    if stop_event.is_set():
+                        return
+                    latest_record = self._repo.get_discussion_internal(discussion_id)
+                    defn = INHABITANTS_BY_HANDLE[handle]
+                    state = states[defn.profile.agent_id]
+                    request, scoped_msgs = self._build_social_request(
+                        record=latest_record,
+                        handle=handle,
+                        state=state,
+                        states=states,
+                        intent=intent,
+                        explicitly_mentioned=False,
+                        target_thread_id=resolved_thread_id,
+                        reply_to_message_id=resolved_human_id,
+                        conversation_scope=resolved_scope,
+                        addressed_handles=(),
+                        query_text=(
+                            effective_trigger
+                            if (intent.gate_professional_expertise or thread_switched)
+                            else f"{effective_trigger} {latest_record.question}".strip()
+                        ),
+                        trigger_text=effective_trigger,
+                    )
+                    completed_followups = list(exec_state.completed_followup_handles)
+                    if handle not in completed_followups:
+                        completed_followups.append(handle)
+                    if resolved_scope == "general_discussion" and should_skip_redundant_turn(
+                        state=state,
+                        handle=handle,
+                        question=effective_trigger or latest_record.question,
+                        topic_key=latest_record.topic_key,
+                        thread_messages=scoped_msgs,
+                        intent=intent,
+                        explicitly_mentioned=False,
+                    ):
+                        exec_state = exec_state.model_copy(
+                            update={"completed_followup_handles": completed_followups}
+                        )
+                        self._update_execution_checkpoint(discussion_id, exec_state)
+                        continue
+
+                    await self._set_typing(discussion_id, handle, True)
+                    try:
+                        raw_text = await self._invoke_and_record(
+                            discussion_id=discussion_id,
+                            agent_handle=handle,
+                            task_type="social_turn",
+                            request=request,
+                        )
+                    finally:
+                        await self._set_typing(discussion_id, handle, False)
+
                     if stop_event.is_set():
                         return
                     decision = parse_social_decision(
                         raw_text,
                         author_handle=handle,
-                        force_respond_on_mention=not is_ack_turn,
+                        force_respond_on_mention=False,
                     )
-                    is_empty = not decision.should_respond or not decision.reply
-                    is_self_dup = bool(
-                        decision.reply
-                        and _is_near_duplicate_reply(
-                            decision.reply,
-                            scoped_msgs,
-                            author_handle=handle,
-                            jaccard_threshold=0.72,
-                        )
+                    exec_state = exec_state.model_copy(
+                        update={"completed_followup_handles": completed_followups}
                     )
-                    if (is_empty and not is_ack_turn) or is_self_dup:
-                        retry_note = (
-                            "Your previous draft was empty. Write a brief, natural 1-2 sentence "
-                            "reply directly addressing u/you."
-                            if is_empty
-                            else "Your previous draft repeated your earlier comment verbatim. "
-                            "Write a fresh, non-repetitive 1-2 sentence reply addressing u/you's "
-                            "specific point without repeating earlier wording or bouncing the "
-                            "same question back."
-                        )
-                        retry_messages = tuple(
-                            ChatMessage(
-                                role=m.role,
-                                content=f"{m.content}\n\n{retry_note}",
-                            )
-                            if idx == len(request.messages) - 1
-                            else m
-                            for idx, m in enumerate(request.messages)
-                        )
-                        retry_request = ModelCallRequest(
-                            messages=retry_messages,
-                            visibility=request.visibility,
-                            task_type=request.task_type,
-                            agent_handle=request.agent_handle,
-                            temperature=min(0.9, round(request.temperature + 0.12, 2)),
-                            max_tokens=request.max_tokens,
-                            response_format_json=request.response_format_json,
-                            preferred_model=request.preferred_model,
-                            preferred_provider=request.preferred_provider,
-                            response_json_schema=request.response_json_schema,
-                        )
-                        retry_raw = await self._invoke_and_record(
+                    if (
+                        decision.should_respond
+                        and decision.reply
+                        and not _is_near_duplicate_reply(decision.reply, latest_record.messages)
+                    ):
+                        post_record = self._repo.get_discussion_internal(discussion_id)
+                        reply_id = str(uuid4())
+                        reply_route = resolve_inhabitant_reply_route(
                             discussion_id=discussion_id,
-                            agent_handle=handle,
-                            task_type="mention_reply",
-                            request=retry_request,
-                        )
-                        if stop_event.is_set():
-                            return
-                        decision = parse_social_decision(
-                            retry_raw,
+                            new_message_id=reply_id,
                             author_handle=handle,
-                            force_respond_on_mention=not is_ack_turn,
+                            phase="social",
+                            existing_messages=post_record.messages,
+                            target_message=human_msg,
+                            explicitly_mentioned=False,
+                            addressed_handles=parse_mentions(decision.reply),
+                            content=decision.reply,
                         )
-                finally:
-                    await self._set_typing(discussion_id, handle, False)
+                        self._append_and_broadcast_message(
+                            discussion_id=discussion_id,
+                            author_handle=handle,
+                            content=decision.reply,
+                            phase="social",
+                            message_id=reply_id,
+                            route=reply_route,
+                            visibility=post_record.visibility,
+                            execution_state=exec_state,
+                            update_execution_state=True,
+                        )
+                    else:
+                        self._update_execution_checkpoint(discussion_id, exec_state)
 
-                if decision.should_respond and decision.reply:
-                    latest_record = self._repo.get_discussion_internal(discussion_id)
-                    reply_id = str(uuid4())
-                    reply_route = resolve_inhabitant_reply_route(
-                        discussion_id=discussion_id,
-                        new_message_id=reply_id,
-                        author_handle=handle,
-                        phase="social",
-                        existing_messages=latest_record.messages,
-                        target_message=human_msg,
-                        explicitly_mentioned=True,
-                        addressed_handles=parse_mentions(decision.reply),
-                        content=decision.reply,
-                    )
-                    self._append_and_broadcast_message(
-                        discussion_id=discussion_id,
-                        author_handle=handle,
-                        content=decision.reply,
-                        phase="social",
-                        message_id=reply_id,
-                        route=reply_route,
-                        visibility=latest_record.visibility,
-                    )
-        else:
-            for handle, _ in scheduled:
-                if stop_event.is_set():
-                    return
-                latest_record = self._repo.get_discussion_internal(discussion_id)
-                defn = INHABITANTS_BY_HANDLE[handle]
-                state = states[defn.profile.agent_id]
-                request, scoped_msgs = self._build_social_request(
-                    record=latest_record,
-                    handle=handle,
-                    state=state,
-                    states=states,
-                    intent=intent,
-                    explicitly_mentioned=False,
-                    target_thread_id=resolved_thread_id,
-                    reply_to_message_id=resolved_human_id,
-                    conversation_scope=resolved_scope,
-                    addressed_handles=(),
-                    query_text=(
-                        effective_trigger
-                        if (intent.gate_professional_expertise or thread_switched)
-                        else f"{effective_trigger} {latest_record.question}".strip()
-                    ),
-                    trigger_text=effective_trigger,
-                )
-                if resolved_scope == "general_discussion" and should_skip_redundant_turn(
-                    state=state,
-                    handle=handle,
-                    question=effective_trigger or latest_record.question,
-                    topic_key=latest_record.topic_key,
-                    thread_messages=scoped_msgs,
-                    intent=intent,
-                    explicitly_mentioned=False,
-                ):
-                    continue
-
-                await self._set_typing(discussion_id, handle, True)
-                try:
-                    raw_text = await self._invoke_and_record(
-                        discussion_id=discussion_id,
-                        agent_handle=handle,
-                        task_type="social_turn",
-                        request=request,
-                    )
-                finally:
-                    await self._set_typing(discussion_id, handle, False)
-
-                if stop_event.is_set():
-                    return
-                decision = parse_social_decision(
-                    raw_text,
-                    author_handle=handle,
-                    force_respond_on_mention=False,
-                )
-                if (
-                    decision.should_respond
-                    and decision.reply
-                    and not _is_near_duplicate_reply(decision.reply, latest_record.messages)
-                ):
-                    post_record = self._repo.get_discussion_internal(discussion_id)
-                    reply_id = str(uuid4())
-                    reply_route = resolve_inhabitant_reply_route(
-                        discussion_id=discussion_id,
-                        new_message_id=reply_id,
-                        author_handle=handle,
-                        phase="social",
-                        existing_messages=post_record.messages,
-                        target_message=human_msg,
-                        explicitly_mentioned=False,
-                        addressed_handles=parse_mentions(decision.reply),
-                        content=decision.reply,
-                    )
-                    self._append_and_broadcast_message(
-                        discussion_id=discussion_id,
-                        author_handle=handle,
-                        content=decision.reply,
-                        phase="social",
-                        message_id=reply_id,
-                        route=reply_route,
-                        visibility=post_record.visibility,
-                    )
+            exec_state = exec_state.model_copy(update={"phase": "finalizing"})
+            self._update_execution_checkpoint(discussion_id, exec_state)
 
         await self._finalize_completed(discussion_id, states)
 
@@ -2027,9 +2411,12 @@ class DiscussionService:
     ) -> None:
         record = self._repo.get_discussion_internal(discussion_id)
         now = datetime.now(UTC)
+        exec_state = record.execution_state
 
         # STRICT PRIVACY INVARIANT: Consolidate ONLY when visibility == "public".
-        if record.visibility == "public":
+        if record.visibility == "public" and not (
+            exec_state is not None and exec_state.consolidated_for_wave
+        ):
             participant_ids = [
                 INHABITANTS_BY_HANDLE[h].profile.agent_id
                 for h in record.participants
@@ -2066,10 +2453,19 @@ class DiscussionService:
                     visibility=record.visibility,
                     consolidation=output,
                 )
+                if exec_state is not None:
+                    exec_state = exec_state.model_copy(
+                        update={"phase": "finalizing", "consolidated_for_wave": True}
+                    )
+                    self._update_execution_checkpoint(discussion_id, exec_state)
 
         self._repo.update_discussion_state(
             discussion_id,
             status="completed",
+            error=None,
+            update_error=True,
+            execution_state=None,
+            update_execution_state=True,
             updated_at=now,
         )
         self._emit_persisted_event(

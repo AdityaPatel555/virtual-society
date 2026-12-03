@@ -118,6 +118,31 @@ class DiscussionMessageRecord(_RepoSchema):
         return self.id
 
 
+class CheckpointResponder(_RepoSchema):
+    """One planned responder entry inside a persisted follow-up checkpoint."""
+
+    handle: str
+    is_mentioned: bool = False
+
+
+class DiscussionExecutionState(_RepoSchema):
+    """Minimal durable execution checkpoint for restart and retry recovery."""
+
+    mode: Literal["full", "human_followup"]
+    phase: Literal["initial", "social", "followup", "finalizing"]
+    completed_initial_handles: list[str] = Field(default_factory=list)
+    attempted_social_handles: list[str] = Field(default_factory=list)
+    consecutive_silences: int = Field(default=0, ge=0)
+    consolidated_for_wave: bool = False
+    human_message_id: str | None = None
+    target_thread_id: str | None = None
+    reply_to_message_id: str | None = None
+    conversation_scope: ConversationScope = "general_discussion"
+    mentioned_handles: list[str] = Field(default_factory=list)
+    responders: list[CheckpointResponder] = Field(default_factory=list)
+    completed_followup_handles: list[str] = Field(default_factory=list)
+
+
 class DiscussionRecord(_RepoSchema):
     """Full discussion metadata and chronological messages."""
 
@@ -130,6 +155,7 @@ class DiscussionRecord(_RepoSchema):
     notice: str | None = None
     error: str | None = None
     participants: list[str] = Field(default_factory=list)
+    execution_state: DiscussionExecutionState | None = None
     messages: list[DiscussionMessageRecord] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
@@ -177,6 +203,7 @@ class SocietyRepository(Protocol):
         participants: Sequence[str],
         created_at: datetime,
         opening_message: DiscussionMessageRecord,
+        execution_state: DiscussionExecutionState | None = None,
     ) -> DiscussionRecord: ...
 
     def list_discussions(self, *, viewer_id: str) -> list[DiscussionSummary]: ...
@@ -209,6 +236,27 @@ class SocietyRepository(Protocol):
         addressed_agent_ids: Sequence[str] = (),
         recipient_agent_ids: Sequence[str] = (),
         conversation_scope: ConversationScope = "general_discussion",
+        execution_state: DiscussionExecutionState | None = None,
+        update_execution_state: bool = False,
+    ) -> DiscussionMessageRecord: ...
+
+    def record_human_comment(
+        self,
+        *,
+        discussion_id: str,
+        message_id: str,
+        content: str,
+        created_at: datetime,
+        author_id: str,
+        visibility: Visibility,
+        event_type: str,
+        reply_to_message_id: str | None,
+        thread_id: str,
+        addressed_agent_ids: Sequence[str],
+        recipient_agent_ids: Sequence[str],
+        conversation_scope: ConversationScope,
+        participants: Sequence[str],
+        execution_state: DiscussionExecutionState,
     ) -> DiscussionMessageRecord: ...
 
     def update_discussion_state(
@@ -221,8 +269,18 @@ class SocietyRepository(Protocol):
         error: str | None = None,
         update_error: bool = False,
         participants: Sequence[str] | None = None,
+        execution_state: DiscussionExecutionState | None = None,
+        update_execution_state: bool = False,
         updated_at: datetime,
     ) -> None: ...
+
+    def recover_interrupted_discussions(
+        self,
+        *,
+        active_discussion_ids: Sequence[str] = (),
+        recovery_reason: str,
+        now: datetime,
+    ) -> list[str]: ...
 
     def append_sse_event(
         self,
@@ -272,6 +330,7 @@ CREATE TABLE IF NOT EXISTS discussions (
     notice TEXT,
     error TEXT,
     participants_json TEXT NOT NULL,
+    execution_state_json TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -432,6 +491,7 @@ class SQLiteSocietyRepository:
             if self._db_path != ":memory:":
                 self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.executescript(_SCHEMA_SQL)
+            self._migrate_discussions_schema()
             self._migrate_discussion_messages_schema()
             self._seed_population_if_empty()
 
@@ -443,6 +503,23 @@ class SQLiteSocietyRepository:
         """Close the underlying SQLite connection."""
         with self._lock:
             self._conn.close()
+
+    def _migrate_discussions_schema(self) -> None:
+        """Idempotently add durable checkpoint columns to legacy ``discussions`` tables."""
+        with self._lock:
+            existing_cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(discussions)").fetchall()
+            }
+            if "execution_state_json" in existing_cols:
+                return
+            self._conn.execute("BEGIN")
+            try:
+                self._conn.execute("ALTER TABLE discussions ADD COLUMN execution_state_json TEXT")
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
 
     def _migrate_discussion_messages_schema(self) -> None:
         """Idempotently migrate legacy ``discussion_messages`` tables with V3 graph columns."""
@@ -615,9 +692,11 @@ class SQLiteSocietyRepository:
         participants: Sequence[str],
         created_at: datetime,
         opening_message: DiscussionMessageRecord,
+        execution_state: DiscussionExecutionState | None = None,
     ) -> DiscussionRecord:
         iso_created = _iso_utc(created_at)
         iso_msg = _iso_utc(opening_message.created_at)
+        exec_json = execution_state.model_dump_json() if execution_state is not None else None
         with self._lock:
             self._conn.execute("BEGIN")
             try:
@@ -625,8 +704,9 @@ class SQLiteSocietyRepository:
                     """
                     INSERT INTO discussions (
                         id, creator_id, question, topic_key, visibility,
-                        status, notice, error, participants_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+                        status, notice, error, participants_json, execution_state_json,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)
                     """,
                     (
                         discussion_id,
@@ -636,6 +716,7 @@ class SQLiteSocietyRepository:
                         visibility,
                         "running",
                         json.dumps(list(participants)),
+                        exec_json,
                         iso_created,
                         iso_created,
                     ),
@@ -787,6 +868,12 @@ class SQLiteSocietyRepository:
             )
             for m in msg_rows
         ]
+        raw_exec_state = (
+            row["execution_state_json"] if "execution_state_json" in row.keys() else None
+        )
+        execution_state = (
+            DiscussionExecutionState.model_validate_json(raw_exec_state) if raw_exec_state else None
+        )
         return DiscussionRecord(
             id=row["id"],
             creator_id=row["creator_id"],
@@ -797,6 +884,7 @@ class SQLiteSocietyRepository:
             notice=row["notice"],
             error=row["error"],
             participants=json.loads(row["participants_json"]),
+            execution_state=execution_state,
             messages=messages,
             created_at=_parse_utc(row["created_at"]),
             updated_at=_parse_utc(row["updated_at"]),
@@ -823,7 +911,7 @@ class SQLiteSocietyRepository:
                 raise DiscussionAccessDeniedError(msg)
             return self._row_to_record(row)
 
-    def append_message(
+    def _insert_message_locked(
         self,
         *,
         discussion_id: str,
@@ -833,14 +921,14 @@ class SQLiteSocietyRepository:
         content: str,
         phase: str,
         created_at: datetime,
-        author_id: str | None = None,
-        visibility: Visibility | None = None,
-        event_type: str | None = None,
-        reply_to_message_id: str | None = None,
-        thread_id: str | None = None,
-        addressed_agent_ids: Sequence[str] = (),
-        recipient_agent_ids: Sequence[str] = (),
-        conversation_scope: ConversationScope = "general_discussion",
+        author_id: str | None,
+        visibility: Visibility | None,
+        event_type: str | None,
+        reply_to_message_id: str | None,
+        thread_id: str | None,
+        addressed_agent_ids: Sequence[str],
+        recipient_agent_ids: Sequence[str],
+        conversation_scope: ConversationScope,
     ) -> DiscussionMessageRecord:
         iso_now = _iso_utc(created_at)
         resolved_author_id = author_id or author_id_for_handle(
@@ -851,60 +939,49 @@ class SQLiteSocietyRepository:
         resolved_thread_id = thread_id or discussion_id
         resolved_addressed = list(addressed_agent_ids)
         resolved_recipients = list(recipient_agent_ids)
-        with self._lock:
-            self._conn.execute("BEGIN")
-            try:
-                disc_row = self._fetch_discussion_row(discussion_id)
-                parent_vis: Visibility = disc_row["visibility"]
-                resolved_visibility: Visibility = (
-                    "private" if parent_vis == "private" else (visibility or parent_vis)
-                )
-                seq_row = self._conn.execute(
-                    """
-                    SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next_seq
-                    FROM discussion_messages
-                    WHERE discussion_id = ?
-                    """,
-                    (discussion_id,),
-                ).fetchone()
-                next_seq = int(seq_row["next_seq"])
-                self._conn.execute(
-                    """
-                    INSERT INTO discussion_messages (
-                        id, discussion_id, sequence_number, author_handle,
-                        author_type, content, phase, created_at,
-                        author_id, visibility, event_type, reply_to_message_id,
-                        thread_id, addressed_agent_ids_json, recipient_agent_ids_json,
-                        conversation_scope
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        message_id,
-                        discussion_id,
-                        next_seq,
-                        author_handle,
-                        author_type,
-                        content,
-                        phase,
-                        iso_now,
-                        resolved_author_id,
-                        resolved_visibility,
-                        resolved_event_type,
-                        reply_to_message_id,
-                        resolved_thread_id,
-                        json.dumps(resolved_addressed),
-                        json.dumps(resolved_recipients),
-                        conversation_scope,
-                    ),
-                )
-                self._conn.execute(
-                    "UPDATE discussions SET updated_at = ? WHERE id = ?",
-                    (iso_now, discussion_id),
-                )
-                self._conn.execute("COMMIT")
-            except Exception:
-                self._conn.execute("ROLLBACK")
-                raise
+        disc_row = self._fetch_discussion_row(discussion_id)
+        parent_vis: Visibility = disc_row["visibility"]
+        resolved_visibility: Visibility = (
+            "private" if parent_vis == "private" else (visibility or parent_vis)
+        )
+        seq_row = self._conn.execute(
+            """
+            SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next_seq
+            FROM discussion_messages
+            WHERE discussion_id = ?
+            """,
+            (discussion_id,),
+        ).fetchone()
+        next_seq = int(seq_row["next_seq"])
+        self._conn.execute(
+            """
+            INSERT INTO discussion_messages (
+                id, discussion_id, sequence_number, author_handle,
+                author_type, content, phase, created_at,
+                author_id, visibility, event_type, reply_to_message_id,
+                thread_id, addressed_agent_ids_json, recipient_agent_ids_json,
+                conversation_scope
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                message_id,
+                discussion_id,
+                next_seq,
+                author_handle,
+                author_type,
+                content,
+                phase,
+                iso_now,
+                resolved_author_id,
+                resolved_visibility,
+                resolved_event_type,
+                reply_to_message_id,
+                resolved_thread_id,
+                json.dumps(resolved_addressed),
+                json.dumps(resolved_recipients),
+                conversation_scope,
+            ),
+        )
         return DiscussionMessageRecord(
             id=message_id,
             discussion_id=discussion_id,
@@ -924,6 +1001,134 @@ class SQLiteSocietyRepository:
             conversation_scope=conversation_scope,
         )
 
+    def append_message(
+        self,
+        *,
+        discussion_id: str,
+        message_id: str,
+        author_handle: str,
+        author_type: AuthorType,
+        content: str,
+        phase: str,
+        created_at: datetime,
+        author_id: str | None = None,
+        visibility: Visibility | None = None,
+        event_type: str | None = None,
+        reply_to_message_id: str | None = None,
+        thread_id: str | None = None,
+        addressed_agent_ids: Sequence[str] = (),
+        recipient_agent_ids: Sequence[str] = (),
+        conversation_scope: ConversationScope = "general_discussion",
+        execution_state: DiscussionExecutionState | None = None,
+        update_execution_state: bool = False,
+    ) -> DiscussionMessageRecord:
+        iso_now = _iso_utc(created_at)
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                record = self._insert_message_locked(
+                    discussion_id=discussion_id,
+                    message_id=message_id,
+                    author_handle=author_handle,
+                    author_type=author_type,
+                    content=content,
+                    phase=phase,
+                    created_at=created_at,
+                    author_id=author_id,
+                    visibility=visibility,
+                    event_type=event_type,
+                    reply_to_message_id=reply_to_message_id,
+                    thread_id=thread_id,
+                    addressed_agent_ids=addressed_agent_ids,
+                    recipient_agent_ids=recipient_agent_ids,
+                    conversation_scope=conversation_scope,
+                )
+                if update_execution_state:
+                    exec_json = (
+                        execution_state.model_dump_json() if execution_state is not None else None
+                    )
+                    self._conn.execute(
+                        """
+                        UPDATE discussions
+                        SET updated_at = ?, execution_state_json = ?
+                        WHERE id = ?
+                        """,
+                        (iso_now, exec_json, discussion_id),
+                    )
+                else:
+                    self._conn.execute(
+                        "UPDATE discussions SET updated_at = ? WHERE id = ?",
+                        (iso_now, discussion_id),
+                    )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return record
+
+    def record_human_comment(
+        self,
+        *,
+        discussion_id: str,
+        message_id: str,
+        content: str,
+        created_at: datetime,
+        author_id: str,
+        visibility: Visibility,
+        event_type: str,
+        reply_to_message_id: str | None,
+        thread_id: str,
+        addressed_agent_ids: Sequence[str],
+        recipient_agent_ids: Sequence[str],
+        conversation_scope: ConversationScope,
+        participants: Sequence[str],
+        execution_state: DiscussionExecutionState,
+    ) -> DiscussionMessageRecord:
+        """Persist a human comment and its follow-up checkpoint in one transaction."""
+        iso_now = _iso_utc(created_at)
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                record = self._insert_message_locked(
+                    discussion_id=discussion_id,
+                    message_id=message_id,
+                    author_handle="you",
+                    author_type="human",
+                    content=content,
+                    phase="human",
+                    created_at=created_at,
+                    author_id=author_id,
+                    visibility=visibility,
+                    event_type=event_type,
+                    reply_to_message_id=reply_to_message_id,
+                    thread_id=thread_id,
+                    addressed_agent_ids=addressed_agent_ids,
+                    recipient_agent_ids=recipient_agent_ids,
+                    conversation_scope=conversation_scope,
+                )
+                self._conn.execute(
+                    """
+                    UPDATE discussions
+                    SET status = 'running',
+                        error = NULL,
+                        participants_json = ?,
+                        execution_state_json = ?,
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        json.dumps(list(participants)),
+                        execution_state.model_dump_json(),
+                        iso_now,
+                        discussion_id,
+                    ),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return record
+
     def update_discussion_state(
         self,
         discussion_id: str,
@@ -934,6 +1139,8 @@ class SQLiteSocietyRepository:
         error: str | None = None,
         update_error: bool = False,
         participants: Sequence[str] | None = None,
+        execution_state: DiscussionExecutionState | None = None,
+        update_execution_state: bool = False,
         updated_at: datetime,
     ) -> None:
         clauses = ["updated_at = ?"]
@@ -950,6 +1157,11 @@ class SQLiteSocietyRepository:
         if participants is not None:
             clauses.append("participants_json = ?")
             params.append(json.dumps(list(participants)))
+        if update_execution_state:
+            clauses.append("execution_state_json = ?")
+            params.append(
+                execution_state.model_dump_json() if execution_state is not None else None
+            )
         params.append(discussion_id)
         sql = f"UPDATE discussions SET {', '.join(clauses)} WHERE id = ?"
         with self._lock:
@@ -962,6 +1174,76 @@ class SQLiteSocietyRepository:
             except Exception:
                 self._conn.execute("ROLLBACK")
                 raise
+
+    def recover_interrupted_discussions(
+        self,
+        *,
+        active_discussion_ids: Sequence[str] = (),
+        recovery_reason: str,
+        now: datetime,
+    ) -> list[str]:
+        """Reconcile orphaned ``running`` rows into recoverable ``stopped`` state idempotently."""
+        active_set = set(active_discussion_ids)
+        iso_now = _iso_utc(now)
+        recovered_ids: list[str] = []
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                rows = self._conn.execute(
+                    """
+                    SELECT id
+                    FROM discussions
+                    WHERE status = 'running'
+                    ORDER BY created_at ASC, rowid ASC
+                    """
+                ).fetchall()
+                for row in rows:
+                    disc_id = str(row["id"])
+                    if disc_id in active_set:
+                        continue
+                    cur = self._conn.execute(
+                        """
+                        UPDATE discussions
+                        SET status = 'stopped',
+                            error = ?,
+                            updated_at = ?
+                        WHERE id = ? AND status = 'running'
+                        """,
+                        (recovery_reason, iso_now, disc_id),
+                    )
+                    if cur.rowcount == 0:
+                        continue
+                    event_payload = json.dumps(
+                        {
+                            "status": "stopped",
+                            "reason": "server_restart",
+                            "error": recovery_reason,
+                        }
+                    )
+                    self._conn.execute(
+                        """
+                        INSERT INTO discussion_events (
+                            discussion_id, event_type, payload_json, created_at
+                        )
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (disc_id, "status", event_payload, iso_now),
+                    )
+                    self._conn.execute(
+                        """
+                        INSERT INTO discussion_events (
+                            discussion_id, event_type, payload_json, created_at
+                        )
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (disc_id, "completed", event_payload, iso_now),
+                    )
+                    recovered_ids.append(disc_id)
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return recovered_ids
 
     def append_sse_event(
         self,

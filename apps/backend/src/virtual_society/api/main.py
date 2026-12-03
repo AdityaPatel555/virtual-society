@@ -27,11 +27,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        if getattr(application.state, "discussion_service", None) is None:
+        active_service = getattr(application.state, "discussion_service", None)
+        if active_service is None:
             application.state.discussion_service = discussion_service or DiscussionService(
                 repository=repository,
                 model_router=model_router,
             )
+        else:
+            active_service.recover_interrupted_discussions()
         try:
             yield
         finally:

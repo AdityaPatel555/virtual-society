@@ -9,12 +9,12 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Enforce private-mode local-only routing in `ModelRouter`
   - [x] Add unit tests in `apps/backend/tests/unit/gateway/test_router_and_prompts.py` verifying `openrouter`, `groq`, and `gemini` are skipped for `visibility="private"` unless `VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true`.
   - [x] Update `_configured_cloud_candidates` and `_validate_explicit_preference` in `apps/backend/src/virtual_society/gateway/router.py` to enforce the private-mode boundary uniformly across all cloud providers.
-- [ ] Task: Reconcile stale `running` discussions on backend startup
-  - [ ] Add integration test verifying `DiscussionService` startup reconciles orphaned `running` SQLite rows to `paused_no_model` with a clear notice and non-hanging `subscribe_events()`.
-  - [ ] Implement startup reconciliation in `SQLiteSocietyRepository` / `DiscussionService` (`repository.py`, `discussion.py`, `api/main.py` lifespan).
-- [ ] Task: Fix `resume_discussion` mode selection for interrupted human follow-ups
-  - [ ] Add integration test where `add_human_comment` pauses with `paused_no_model` and `POST /resume` resumes `"human_followup"` for that comment's route/mentions.
-  - [ ] Update `resume_discussion()` in `discussion.py` to detect pending human follow-up vs. incomplete initial/social phases.
+- [x] Task: Reconcile stale `running` discussions on backend startup
+  - [x] Add integration test verifying `DiscussionService` startup reconciles orphaned `running` SQLite rows to recoverable `stopped` state with a clear restart reason and non-hanging `subscribe_events()`.
+  - [x] Implement startup reconciliation in `SQLiteSocietyRepository` / `DiscussionService` (`repository.py`, `discussion.py`, `api/main.py` lifespan).
+- [x] Task: Fix `resume_discussion` mode selection for interrupted human follow-ups
+  - [x] Add integration test where `add_human_comment` pauses with `paused_no_model` and `POST /resume` resumes `"human_followup"` for that comment's route/mentions.
+  - [x] Update `resume_discussion()` in `discussion.py` to detect pending human follow-up vs. incomplete initial/social phases.
 - [ ] Task: Fix `failed` status masking and SSE disconnect handling in frontend
   - [ ] Add unit tests in `apps/web/tests/minimalClient.test.ts` for `"status": "failed"` followed by `"paused"` and SSE error state handling.
   - [ ] Update `applyDiscussionSseEvent` in `apps/web/src/lib/discussionState.ts` and pass `onError` + reconnect/refresh UI in `apps/web/src/pages/DiscussionPage.tsx`.
