@@ -941,3 +941,59 @@ def test_delete_discussion_authorization_cascade_and_active_cancellation() -> No
         assert active_id not in service._stop_events
         assert active_id not in service._subscribers
         assert active_id not in service._active_typing
+
+
+def test_viewer_identity_restoration_preserves_private_and_public_boundaries() -> None:
+    """Restoring original viewer ID regains private access while other keys stay isolated."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter()
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        priv = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "identity-v1-alpha"},
+            json={"question": "Personal journal note", "visibility": "private"},
+        )
+        assert priv.status_code == 201
+        priv_id = priv.json()["id"]
+
+        pub = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "identity-v1-alpha"},
+            json={"question": "Shared public question", "visibility": "public"},
+        )
+        assert pub.status_code == 201
+        pub_id = pub.json()["id"]
+
+        _wait_for_status(client, priv_id, viewer_id="identity-v1-alpha", targets={"completed"})
+        _wait_for_status(client, pub_id, viewer_id="identity-v1-alpha", targets={"completed"})
+
+        # A fresh/different identity cannot read private discussion or see owner's lists.
+        assert (
+            client.get(
+                f"/api/v1/discussions/{priv_id}",
+                headers={"X-Viewer-Id": "identity-v1-other"},
+            ).status_code
+            == 403
+        )
+        assert client.get(
+            "/api/v1/discussions", headers={"X-Viewer-Id": "identity-v1-other"}
+        ).json() == {"items": []}
+
+        # Restoring original identity regains full private + history + write access.
+        restored_priv = client.get(
+            f"/api/v1/discussions/{priv_id}",
+            headers={"X-Viewer-Id": "identity-v1-alpha"},
+        )
+        assert restored_priv.status_code == 200
+        restored_history = client.get(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "identity-v1-alpha"},
+        ).json()["items"]
+        assert {item["id"] for item in restored_history} == {priv_id, pub_id}

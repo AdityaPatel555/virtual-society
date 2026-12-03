@@ -717,6 +717,11 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
           lastEventIdRef.current = null;
           void navigate({ to: "/", replace: true });
         }}
+        onIdentityRestored={() => {
+          streamSessionRef.current?.dispose();
+          streamSessionRef.current = null;
+          void loadDiscussion();
+        }}
       />
     </div>
   );

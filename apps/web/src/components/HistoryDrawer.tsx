@@ -1,10 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { deleteDiscussion, listDiscussions } from "../lib/api";
+import { downloadTextFile } from "../lib/download";
 import { formatShortDate, formatVisibilityLabel } from "../lib/format";
 import { removeDiscussionFromList } from "../lib/history";
 import type { DiscussionListResponse } from "../lib/types";
+import {
+  buildViewerBackupFilename,
+  restoreViewerIdentityFromBackup,
+  serializeViewerIdentityBackup,
+} from "../lib/viewer";
 import { IconClose, IconTrash } from "./Icons";
 
 interface HistoryDrawerProps {
@@ -13,6 +19,7 @@ interface HistoryDrawerProps {
   onSelectDiscussion: (discussionId: string) => void;
   activeDiscussionId?: string;
   onActiveDiscussionDeleted?: (discussionId: string) => void;
+  onIdentityRestored?: () => void;
 }
 
 export function HistoryDrawer({
@@ -21,13 +28,24 @@ export function HistoryDrawer({
   onSelectDiscussion,
   activeDiscussionId,
   onActiveDiscussionDeleted,
+  onIdentityRestored,
 }: HistoryDrawerProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{
+    filename: string;
+    rawJson: string;
+  } | null>(null);
+  const [identityStatus, setIdentityStatus] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const deletingRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     data,
@@ -44,6 +62,8 @@ export function HistoryDrawer({
     if (!open) {
       setConfirmDeleteId(null);
       setDeleteError(null);
+      setPendingRestore(null);
+      setIdentityStatus(null);
       return;
     }
     void refetch();
@@ -55,6 +75,11 @@ export function HistoryDrawer({
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (pendingRestore !== null) {
+          setPendingRestore(null);
+          setIdentityStatus(null);
+          return;
+        }
         if (confirmDeleteId !== null) {
           if (!deletingRef.current) {
             setConfirmDeleteId(null);
@@ -67,13 +92,69 @@ export function HistoryDrawer({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose, confirmDeleteId]);
+  }, [open, onClose, confirmDeleteId, pendingRestore]);
 
   if (!open) {
     return null;
   }
 
   const items = data?.items ?? [];
+
+  function handleExportIdentity() {
+    setPendingRestore(null);
+    const serialized = serializeViewerIdentityBackup();
+    downloadTextFile(
+      buildViewerBackupFilename(),
+      serialized,
+      "application/json;charset=utf-8",
+    );
+    setIdentityStatus({
+      kind: "success",
+      text: "Backup downloaded. Store this file securely — anyone with it can access private discussions created with this identity.",
+    });
+  }
+
+  function applyRestoredIdentity(rawJson: string, confirmed: boolean, filename?: string) {
+    const result = restoreViewerIdentityFromBackup(rawJson, { confirmed });
+    if (result.status === "invalid") {
+      setPendingRestore(null);
+      setIdentityStatus({ kind: "error", text: result.error });
+      return;
+    }
+    if (result.status === "confirmation_required") {
+      setIdentityStatus(null);
+      setPendingRestore({ filename: filename ?? "backup file", rawJson });
+      return;
+    }
+    setPendingRestore(null);
+    void queryClient.invalidateQueries({ queryKey: ["discussions"] });
+    void refetch();
+    onIdentityRestored?.();
+    setIdentityStatus({
+      kind: "success",
+      text: result.sameIdentity
+        ? "Backup verified: it matches your current local identity."
+        : "Local identity restored. Subsequent requests and history now use this identity.",
+    });
+  }
+
+  async function handleIdentityFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    try {
+      const rawJson = await file.text();
+      applyRestoredIdentity(rawJson, false, file.name);
+    } catch {
+      setPendingRestore(null);
+      setIdentityStatus({
+        kind: "error",
+        text: "Could not read the selected backup file.",
+      });
+    }
+  }
 
   async function handleConfirmDelete(discussionId: string) {
     if (deletingRef.current) {
@@ -240,6 +321,101 @@ export function HistoryDrawer({
               })}
             </ul>
           )}
+        </div>
+
+        <div className="border-t border-border-subtle px-4 py-3">
+          <button
+            type="button"
+            aria-expanded={identityOpen}
+            aria-controls="local-identity-panel"
+            onClick={() => setIdentityOpen((value) => !value)}
+            className="flex w-full items-center justify-between text-left text-xs font-medium text-text-secondary transition-colors hover:text-text-primary"
+          >
+            <span>Local identity & key backup</span>
+            <span className="text-text-muted">{identityOpen ? "Hide" : "Manage"}</span>
+          </button>
+
+          {identityOpen ? (
+            <div id="local-identity-panel" className="mt-2.5 space-y-2.5">
+              <p className="text-xs leading-relaxed text-text-muted">
+                Discussions you create are tied to this browser&apos;s local identity key.
+                Restoring the matching backup key regains access to its private discussions —
+                another key cannot unlock a different identity&apos;s private data.
+              </p>
+              <p className="text-xs leading-relaxed text-text-secondary">
+                Store backup files securely: anyone with the file can access private discussions
+                associated with that identity.
+              </p>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                aria-label="Restore local identity backup JSON file"
+                onChange={(event) => void handleIdentityFileChange(event)}
+                className="sr-only"
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportIdentity}
+                  className="rounded-lg border border-border-subtle bg-bg-primary/60 px-2.5 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-elevated"
+                >
+                  Export backup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-lg border border-border-subtle px-2.5 py-1.5 text-xs text-text-secondary transition-colors hover:bg-surface-elevated hover:text-text-primary"
+                >
+                  Restore backup
+                </button>
+              </div>
+
+              {pendingRestore ? (
+                <div className="rounded-xl border border-border-subtle bg-bg-primary/60 p-2.5">
+                  <p className="text-xs leading-relaxed text-text-secondary">
+                    Replace your current local identity with the key from &ldquo;
+                    {pendingRestore.filename}&rdquo;? Private discussions tied only to the current
+                    identity will become inaccessible unless backed up.
+                  </p>
+                  <div className="mt-2 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingRestore(null);
+                        setIdentityStatus(null);
+                      }}
+                      className="rounded-lg border border-border-subtle px-2.5 py-1 text-xs text-text-secondary transition-colors hover:text-text-primary"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyRestoredIdentity(pendingRestore.rawJson, true)}
+                      className="rounded-lg bg-text-primary px-2.5 py-1 text-xs font-medium text-bg-primary transition-opacity hover:opacity-90"
+                    >
+                      Replace identity
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {identityStatus ? (
+                <p
+                  role={identityStatus.kind === "error" ? "alert" : "status"}
+                  className={`text-xs leading-relaxed ${
+                    identityStatus.kind === "error"
+                      ? "text-text-primary"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  {identityStatus.text}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </aside>
     </div>
