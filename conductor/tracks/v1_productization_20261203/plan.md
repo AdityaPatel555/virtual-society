@@ -37,17 +37,17 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Add `@mention` autocomplete to `HomePage.tsx`
   - [x] Extract shared mention-autocomplete helper/hook from `DiscussionPage.tsx` and add unit tests.
   - [x] Integrate `@mention` autocomplete into `HomePage.tsx` composer.
-- [ ] Task: Implement discussion deletion and history management
-  - [ ] Add backend integration tests for `DELETE /api/v1/discussions/{id}` (owner success, 403 non-owner, 404 missing, active task cancellation).
-  - [ ] Implement `delete_discussion` in `repository.py`, `discussion.py`, `discussions.py`, `api.ts`, and confirmed delete action in `HistoryDrawer.tsx`.
-- [ ] Task: Improve local identity stability & key backup/restore
-  - [ ] Verify existing viewer-isolation tests in `test_discussion_api_sse.py` and `test_society_lobby` before designing single-user local viewer recovery (local viewer key export/import in UI + clear public vs. private semantics).
-  - [ ] Implement viewer key export/restore in `apps/web/src/lib/viewer.ts` and UI, with tests.
-- [ ] Task: Add discussion export (Markdown / JSON)
-  - [ ] Add tests for `GET /api/v1/discussions/{id}/export` (Markdown & JSON formatting, private `403` check).
-  - [ ] Implement export endpoint and download button in `DiscussionPage.tsx`.
-- [ ] Task: Milestone B Verification & Checkpoint
-  - [ ] Run full backend and frontend verification gates, commit, and push Milestone B.
+- [x] Task: Implement discussion deletion and history management
+  - [x] Add backend integration tests for `DELETE /api/v1/discussions/{id}` (owner success, 403 non-owner, 404 missing, active task cancellation).
+  - [x] Implement `delete_discussion` in `repository.py`, `discussion.py`, `discussions.py`, `api.ts`, and confirmed delete action in `HistoryDrawer.tsx`.
+- [x] Task: Improve local identity stability & key backup/restore
+  - [x] Verify existing viewer-isolation tests in `test_discussion_api_sse.py` and `test_society_lobby` before designing single-user local viewer recovery (local viewer key export/import in UI + clear public vs. private semantics).
+  - [x] Implement viewer key export/restore in `apps/web/src/lib/viewer.ts` and UI, with tests.
+- [x] Task: Add discussion export (Markdown / JSON)
+  - [x] Add tests for `GET /api/v1/discussions/{id}/export` (Markdown & JSON formatting, private `403` check).
+  - [x] Implement export endpoint and download button in `DiscussionPage.tsx`.
+- [x] Task: Milestone B Verification & Checkpoint
+  - [x] Run full backend and frontend verification gates, commit, and push Milestone B.
 
 ---
 
