@@ -709,6 +709,14 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
             params: { discussionId: id },
           });
         }}
+        onActiveDiscussionDeleted={() => {
+          streamSessionRef.current?.dispose();
+          streamSessionRef.current = null;
+          setStreamState(null);
+          setLoadError(null);
+          lastEventIdRef.current = null;
+          void navigate({ to: "/", replace: true });
+        }}
       />
     </div>
   );

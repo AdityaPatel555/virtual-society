@@ -783,3 +783,161 @@ def test_inhabitants_directory_returns_all_ten_public_profiles_without_internal_
         by_handle = {item["handle"]: item for item in items}
         assert by_handle["maya_builds"]["display_name"] == "Maya Deshmukh"
         assert by_handle["tessa_k_ops"]["communication_style"]["typical_length"] == "terse"
+
+
+def test_delete_discussion_authorization_cascade_and_active_cancellation() -> None:
+    """DELETE enforces owner auth, removes dependent rows, and cancels running workers."""
+    repo = SQLiteSocietyRepository(":memory:")
+    fake_router = DeterministicFakeRouter(delay_seconds=0.02)
+    service = DiscussionService(
+        repository=repo,
+        model_router=fake_router,
+        research_enabled=False,
+    )
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        # 1. Missing discussion returns 404.
+        missing_resp = client.delete(
+            "/api/v1/discussions/does-not-exist",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert missing_resp.status_code == 404
+
+        # 2. Completed private and public discussions owned by alice.
+        priv_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Private draft to delete", "visibility": "private"},
+        )
+        assert priv_resp.status_code == 201
+        priv_id = priv_resp.json()["id"]
+        _wait_for_status(client, priv_id, viewer_id="alice", targets={"completed"})
+
+        pub_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Public topic to delete", "visibility": "public"},
+        )
+        assert pub_resp.status_code == 201
+        pub_id = pub_resp.json()["id"]
+        _wait_for_status(client, pub_id, viewer_id="alice", targets={"completed"})
+
+        # Non-owner cannot delete either private or public discussions.
+        for target_id in (priv_id, pub_id):
+            forbidden = client.delete(
+                f"/api/v1/discussions/{target_id}",
+                headers={"X-Viewer-Id": "bob"},
+            )
+            assert forbidden.status_code == 403
+            still_there = client.get(
+                f"/api/v1/discussions/{target_id}",
+                headers={"X-Viewer-Id": "alice"},
+            )
+            assert still_there.status_code == 200
+
+        # Owner deletes completed private discussion -> 204, dependent rows gone, repeat -> 404.
+        del_priv = client.delete(
+            f"/api/v1/discussions/{priv_id}",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert del_priv.status_code == 204
+        assert (
+            client.get(
+                f"/api/v1/discussions/{priv_id}",
+                headers={"X-Viewer-Id": "alice"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.delete(
+                f"/api/v1/discussions/{priv_id}",
+                headers={"X-Viewer-Id": "alice"},
+            ).status_code
+            == 404
+        )
+        for table in (
+            "discussions",
+            "discussion_messages",
+            "discussion_events",
+            "model_usage_ledger",
+        ):
+            col = "id" if table == "discussions" else "discussion_id"
+            count = repo._conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE {col} = ?",
+                (priv_id,),
+            ).fetchone()[0]
+            assert count == 0
+
+        # Owner deletes completed public discussion -> removed from list & recent endpoints too.
+        del_pub = client.delete(
+            f"/api/v1/discussions/{pub_id}",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert del_pub.status_code == 204
+        alice_list = client.get("/api/v1/discussions", headers={"X-Viewer-Id": "alice"}).json()[
+            "items"
+        ]
+        assert all(item["id"] != pub_id for item in alice_list)
+        recent_list = client.get(
+            "/api/v1/discussions/recent?limit=5",
+            headers={"X-Viewer-Id": "alice"},
+        ).json()["items"]
+        assert all(item["id"] != pub_id for item in recent_list)
+
+        # 3. Active discussion: non-owner gets 403 intact; owner deletes and cancels cleanly.
+        fake_router.delay_seconds = 0.25
+        active_resp = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "alice"},
+            json={"question": "Slow active discussion to delete mid-run", "visibility": "public"},
+        )
+        assert active_resp.status_code == 201
+        active_id = active_resp.json()["id"]
+
+        # Non-owner delete fails 403 and leaves active task intact.
+        bob_active_del = client.delete(
+            f"/api/v1/discussions/{active_id}",
+            headers={"X-Viewer-Id": "bob"},
+        )
+        assert bob_active_del.status_code == 403
+        assert (
+            client.get(
+                f"/api/v1/discussions/{active_id}",
+                headers={"X-Viewer-Id": "alice"},
+            ).status_code
+            == 200
+        )
+
+        # Owner delete cancels task immediately and prevents post-delete writes.
+        owner_active_del = client.delete(
+            f"/api/v1/discussions/{active_id}",
+            headers={"X-Viewer-Id": "alice"},
+        )
+        assert owner_active_del.status_code == 204
+
+        # Wait past delayed router call to verify background worker cannot write post-delete rows.
+        time.sleep(0.35)
+        assert (
+            client.get(
+                f"/api/v1/discussions/{active_id}",
+                headers={"X-Viewer-Id": "alice"},
+            ).status_code
+            == 404
+        )
+        for table in (
+            "discussions",
+            "discussion_messages",
+            "discussion_events",
+            "model_usage_ledger",
+        ):
+            col = "id" if table == "discussions" else "discussion_id"
+            count = repo._conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE {col} = ?",
+                (active_id,),
+            ).fetchone()[0]
+            assert count == 0
+        assert active_id not in service._tasks
+        assert active_id not in service._stop_events
+        assert active_id not in service._subscribers
+        assert active_id not in service._active_typing

@@ -68,6 +68,7 @@ from virtual_society.persistence.repository import (
     CheckpointResponder,
     DiscussionExecutionState,
     DiscussionMessageRecord,
+    DiscussionNotFoundError,
     DiscussionRecord,
     DiscussionSummary,
     ModelUsageRecord,
@@ -549,8 +550,12 @@ class DiscussionService:
         self._stop_events: dict[str, asyncio.Event] = {}
         self._active_typing: dict[str, set[str]] = {}
         self._discussion_locks: dict[str, asyncio.Lock] = {}
+        self._deleted_discussions: set[str] = set()
         self._state_lock = asyncio.Lock()
         self.recover_interrupted_discussions()
+
+    def _is_deleted(self, discussion_id: str) -> bool:
+        return discussion_id in self._deleted_discussions
 
     def _lock_for(self, discussion_id: str) -> asyncio.Lock:
         return self._discussion_locks.setdefault(discussion_id, asyncio.Lock())
@@ -952,6 +957,21 @@ class DiscussionService:
             )
             return self._repo.get_discussion_internal(discussion_id)
 
+    async def delete_discussion(self, discussion_id: str, *, viewer_id: str) -> None:
+        """Authorize owner, cancel any running task, close live streams, and delete data."""
+        async with self._lock_for(discussion_id):
+            self._repo.authorize_write(discussion_id, viewer_id=viewer_id)
+            self._deleted_discussions.add(discussion_id)
+            await self._cancel_active_task(discussion_id)
+            await self._clear_typing_indicators(discussion_id)
+            subs = self._subscribers.pop(discussion_id, None)
+            if subs:
+                close_envelope = StreamEnvelope(event="__close__", data={})
+                for queue in list(subs):
+                    queue.put_nowait(close_envelope)
+            self._active_typing.pop(discussion_id, None)
+            self._repo.delete_discussion(discussion_id, viewer_id=viewer_id)
+
     def _resolve_resume_plan(self, record: DiscussionRecord) -> _ResumePlan:
         """Determine the exact interrupted operation from checkpoint or unambiguous legacy rows."""
         if record.execution_state is not None:
@@ -1192,7 +1212,12 @@ class DiscussionService:
                 try:
                     envelope = await asyncio.wait_for(queue.get(), timeout=keepalive_seconds)
                 except TimeoutError:
-                    current = self._repo.get_discussion_internal(discussion_id)
+                    if self._is_deleted(discussion_id):
+                        return
+                    try:
+                        current = self._repo.get_discussion_internal(discussion_id)
+                    except DiscussionNotFoundError:
+                        return
                     active_task = self._tasks.get(discussion_id)
                     is_running = active_task is not None and not active_task.done()
                     if current.status == "running" and not is_running:
@@ -1205,6 +1230,9 @@ class DiscussionService:
                         return
                     yield StreamEnvelope(event="__ping__", data={})
                     continue
+
+                if envelope.event == "__close__":
+                    return
 
                 if envelope.seq is not None:
                     if envelope.seq <= highest_seq:
@@ -1225,6 +1253,8 @@ class DiscussionService:
                     self._subscribers.pop(discussion_id, None)
 
     def _emit_live_event(self, discussion_id: str, envelope: StreamEnvelope) -> None:
+        if self._is_deleted(discussion_id):
+            return
         for queue in list(self._subscribers.get(discussion_id, ())):
             queue.put_nowait(envelope)
 
@@ -1236,6 +1266,8 @@ class DiscussionService:
         *,
         created_at: datetime,
     ) -> None:
+        if self._is_deleted(discussion_id):
+            return
         persisted = self._repo.append_sse_event(
             discussion_id=discussion_id,
             event_type=event_type,
@@ -1248,6 +1280,9 @@ class DiscussionService:
         )
 
     async def _set_typing(self, discussion_id: str, handle: str, is_typing: bool) -> None:
+        if self._is_deleted(discussion_id):
+            self._active_typing.pop(discussion_id, None)
+            return
         active = self._active_typing.setdefault(discussion_id, set())
         if is_typing:
             active.add(handle)
@@ -1319,11 +1354,17 @@ class DiscussionService:
                 await self._clear_typing_indicators(discussion_id)
                 raise
             except ModelUnavailableError as exc:
-                await self._pause_no_model(discussion_id, str(exc))
+                if not self._is_deleted(discussion_id):
+                    await self._pause_no_model(discussion_id, str(exc))
             except PaidEndpointForbiddenError as exc:
-                await self._fail_discussion(discussion_id, str(exc))
+                if not self._is_deleted(discussion_id):
+                    await self._fail_discussion(discussion_id, str(exc))
+            except DiscussionNotFoundError:
+                if not self._is_deleted(discussion_id):
+                    raise
             except Exception as exc:
-                await self._fail_discussion(discussion_id, f"Discussion error: {exc}")
+                if not self._is_deleted(discussion_id):
+                    await self._fail_discussion(discussion_id, f"Discussion error: {exc}")
             finally:
                 await self._clear_typing_indicators(discussion_id)
                 current_task = asyncio.current_task()
@@ -1335,6 +1376,8 @@ class DiscussionService:
         self._tasks[discussion_id] = task
 
     async def _pause_no_model(self, discussion_id: str, error_msg: str) -> None:
+        if self._is_deleted(discussion_id):
+            return
         await self._clear_typing_indicators(discussion_id)
         now = datetime.now(UTC)
         self._repo.update_discussion_state(
@@ -1358,6 +1401,8 @@ class DiscussionService:
         )
 
     async def _fail_discussion(self, discussion_id: str, error_msg: str) -> None:
+        if self._is_deleted(discussion_id):
+            return
         await self._clear_typing_indicators(discussion_id)
         now = datetime.now(UTC)
         self._repo.update_discussion_state(
@@ -1425,7 +1470,11 @@ class DiscussionService:
         task_type: str,
         request: ModelCallRequest,
     ) -> str:
+        if self._is_deleted(discussion_id) or not self._repo.discussion_exists(discussion_id):
+            raise asyncio.CancelledError
         result = await self._router.generate(request)
+        if self._is_deleted(discussion_id) or not self._repo.discussion_exists(discussion_id):
+            raise asyncio.CancelledError
         now = datetime.now(UTC)
         self._repo.record_model_usage(
             ModelUsageRecord(
@@ -1466,6 +1515,8 @@ class DiscussionService:
         discussion_id: str,
         exec_state: DiscussionExecutionState | None,
     ) -> None:
+        if self._is_deleted(discussion_id):
+            return
         self._repo.update_discussion_state(
             discussion_id,
             execution_state=exec_state,
@@ -1486,6 +1537,8 @@ class DiscussionService:
         execution_state: DiscussionExecutionState | None = None,
         update_execution_state: bool = False,
     ) -> DiscussionMessageRecord:
+        if self._is_deleted(discussion_id) or not self._repo.discussion_exists(discussion_id):
+            raise asyncio.CancelledError
         now = datetime.now(UTC)
         resolved_msg_id = message_id or str(uuid4())
         msg = self._repo.append_message(
@@ -1798,7 +1851,7 @@ class DiscussionService:
             exec_state = exec_state.model_copy(update={"phase": "finalizing"})
             self._update_execution_checkpoint(discussion_id, exec_state)
 
-        if stop_event.is_set():
+        if stop_event.is_set() or self._is_deleted(discussion_id):
             return
 
         await self._finalize_completed(discussion_id, states)
@@ -2402,6 +2455,9 @@ class DiscussionService:
             exec_state = exec_state.model_copy(update={"phase": "finalizing"})
             self._update_execution_checkpoint(discussion_id, exec_state)
 
+        if stop_event.is_set() or self._is_deleted(discussion_id):
+            return
+
         await self._finalize_completed(discussion_id, states)
 
     async def _finalize_completed(
@@ -2409,6 +2465,8 @@ class DiscussionService:
         discussion_id: str,
         states: dict[UUID, InhabitantCognitiveState],
     ) -> None:
+        if self._is_deleted(discussion_id):
+            return
         record = self._repo.get_discussion_internal(discussion_id)
         now = datetime.now(UTC)
         exec_state = record.execution_state

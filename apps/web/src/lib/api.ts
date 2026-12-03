@@ -86,6 +86,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(response.status, await readErrorMessage(response));
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return (await response.json()) as T;
 }
 
@@ -163,6 +167,12 @@ export function resumeDiscussion(id: string): Promise<DiscussionDetail> {
       method: "POST",
     },
   );
+}
+
+export function deleteDiscussion(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/discussions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export interface EventSourceLike {

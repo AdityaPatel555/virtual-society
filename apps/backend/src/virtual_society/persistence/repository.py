@@ -214,9 +214,13 @@ class SocietyRepository(Protocol):
 
     def get_discussion(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord: ...
 
+    def discussion_exists(self, discussion_id: str) -> bool: ...
+
     def get_discussion_internal(self, discussion_id: str) -> DiscussionRecord: ...
 
     def authorize_write(self, discussion_id: str, *, viewer_id: str) -> DiscussionRecord: ...
+
+    def delete_discussion(self, discussion_id: str, *, viewer_id: str) -> None: ...
 
     def append_message(
         self,
@@ -890,6 +894,14 @@ class SQLiteSocietyRepository:
             updated_at=_parse_utc(row["updated_at"]),
         )
 
+    def discussion_exists(self, discussion_id: str) -> bool:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT 1 FROM discussions WHERE id = ?",
+                (discussion_id,),
+            ).fetchone()
+        return row is not None
+
     def get_discussion_internal(self, discussion_id: str) -> DiscussionRecord:
         with self._lock:
             row = self._fetch_discussion_row(discussion_id)
@@ -910,6 +922,35 @@ class SQLiteSocietyRepository:
                 msg = "Only the creator of this discussion may post comments or stop it."
                 raise DiscussionAccessDeniedError(msg)
             return self._row_to_record(row)
+
+    def delete_discussion(self, discussion_id: str, *, viewer_id: str) -> None:
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                row = self._fetch_discussion_row(discussion_id)
+                if row["creator_id"] != viewer_id:
+                    msg = "Only the creator of this discussion may delete it."
+                    raise DiscussionAccessDeniedError(msg)
+                self._conn.execute(
+                    "DELETE FROM discussion_events WHERE discussion_id = ?",
+                    (discussion_id,),
+                )
+                self._conn.execute(
+                    "DELETE FROM discussion_messages WHERE discussion_id = ?",
+                    (discussion_id,),
+                )
+                self._conn.execute(
+                    "DELETE FROM model_usage_ledger WHERE discussion_id = ?",
+                    (discussion_id,),
+                )
+                self._conn.execute(
+                    "DELETE FROM discussions WHERE id = ?",
+                    (discussion_id,),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
 
     def _insert_message_locked(
         self,

@@ -6,6 +6,7 @@ import {
   buildApiUrl,
   buildDiscussionStreamUrl,
   createDiscussion,
+  deleteDiscussion,
   getApiBaseUrl,
   getDiscussion,
   listDiscussions,
@@ -21,6 +22,7 @@ import {
   PRIVATE_VISIBILITY_NOTICE,
   PUBLIC_VISIBILITY_NOTICE,
 } from "../src/lib/constants.ts";
+import { removeDiscussionFromList } from "../src/lib/history.ts";
 import {
   applyDiscussionSseEvent,
   createDiscussionStreamSession,
@@ -716,5 +718,108 @@ describe("shared mention autocomplete helpers", () => {
     });
 
     assert.equal(selectMentionFromState("Hello", INITIAL_MENTION_STATE, "maya_builds"), null);
+  });
+});
+
+describe("B3 discussion deletion API & history list cache helpers", () => {
+  it("sends DELETE with X-Viewer-Id, accepts 204, and maps 403/404 to ApiError", async () => {
+    const originalWindow = globalThis.window;
+    const originalFetch = globalThis.fetch;
+    const storage = makeMemoryStorage();
+
+    Object.defineProperty(globalThis, "window", {
+      value: { localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+
+    const requests: Array<{ url: string; method: string; viewerId: string | null }> = [];
+    Object.defineProperty(globalThis, "fetch", {
+      value: async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const headers = new Headers(init?.headers);
+        requests.push({
+          url,
+          method: init?.method ?? "GET",
+          viewerId: headers.get("X-Viewer-Id"),
+        });
+
+        if (url.endsWith("/disc-ok")) {
+          return new Response(null, { status: 204 });
+        }
+        if (url.endsWith("/disc-forbidden")) {
+          return new Response(JSON.stringify({ detail: "Only creator can delete." }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ detail: "Discussion not found." }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      await deleteDiscussion("disc-ok");
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].method, "DELETE");
+      assert.equal(requests[0].url, "/api/v1/discussions/disc-ok");
+      assert.ok(requests[0].viewerId && requests[0].viewerId.length > 0);
+
+      await assert.rejects(
+        () => deleteDiscussion("disc-forbidden"),
+        (err: unknown) => err instanceof ApiError && err.status === 403,
+      );
+      await assert.rejects(
+        () => deleteDiscussion("disc-missing"),
+        (err: unknown) => err instanceof ApiError && err.status === 404,
+      );
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        value: originalWindow,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "fetch", {
+        value: originalFetch,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it("removes deleted discussion cleanly from cached history & recent lists", () => {
+    const initial = {
+      items: [
+        {
+          id: "disc-1",
+          question: "First",
+          visibility: "public" as const,
+          status: "completed" as const,
+          created_at: "2026-12-03T10:00:00Z",
+          updated_at: "2026-12-03T10:01:00Z",
+        },
+        {
+          id: "disc-2",
+          question: "Second",
+          visibility: "private" as const,
+          status: "completed" as const,
+          created_at: "2026-12-03T11:00:00Z",
+          updated_at: "2026-12-03T11:01:00Z",
+        },
+      ],
+    };
+
+    assert.equal(removeDiscussionFromList(undefined, "disc-1"), undefined);
+    assert.strictEqual(removeDiscussionFromList(initial, "missing"), initial);
+
+    const updated = removeDiscussionFromList(initial, "disc-1");
+    assert.deepEqual(
+      updated?.items.map((item) => item.id),
+      ["disc-2"],
+    );
   });
 });

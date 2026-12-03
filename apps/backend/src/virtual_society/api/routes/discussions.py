@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -476,3 +476,22 @@ async def resume_discussion(
         raise _map_repo_error(exc) from exc
     last_seq = service.get_last_event_seq(discussion_id)
     return _to_discussion_out(record, last_event_seq=last_seq)
+
+
+@router.delete(
+    "/discussions/{discussion_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_discussion(
+    discussion_id: str,
+    request: Request,
+    x_viewer_id: Annotated[str | None, Header(alias="X-Viewer-Id")] = None,
+) -> Response:
+    """Cancel any active background execution and delete an owned discussion."""
+    resolved_viewer = _resolve_viewer_id(x_viewer_id)
+    service = get_discussion_service(request)
+    try:
+        await service.delete_discussion(discussion_id, viewer_id=resolved_viewer)
+    except (DiscussionNotFoundError, DiscussionAccessDeniedError) as exc:
+        raise _map_repo_error(exc) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
