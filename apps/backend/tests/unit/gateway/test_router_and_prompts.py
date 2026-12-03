@@ -778,3 +778,73 @@ async def test_private_retries_and_fallback_never_bypass_privacy_boundary() -> N
         "http://127.0.0.1:11434/api/chat",
         "http://127.0.0.1:11434/api/chat",
     ]
+
+
+@pytest.mark.anyio
+async def test_get_status_distinguishes_ollama_reachability_and_exact_model_installation() -> None:
+    """get_status checks actual installed Ollama tags without confusing sizes or leaking keys."""
+
+    def make_tags_router(
+        tags: list[str] | Exception,
+        *,
+        with_cloud: bool = False,
+        allow_cloud_private: bool = False,
+        ollama_model: str = "qwen3.5:9b",
+    ) -> ModelRouter:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if isinstance(tags, Exception):
+                raise tags
+            if str(request.url).endswith("/api/tags"):
+                return httpx.Response(200, json={"models": [{"name": name} for name in tags]})
+            return httpx.Response(404)
+
+        cfg = ModelRouterConfig(
+            openrouter_api_key="or-secret-do-not-leak" if with_cloud else None,
+            groq_api_key="groq-secret-do-not-leak" if with_cloud else None,
+            allow_cloud_private=allow_cloud_private,
+            ollama_model=ollama_model,
+        )
+        return ModelRouter(cfg, transport=httpx.MockTransport(handler))
+
+    # 1. Ollama unreachable + no cloud.
+    down_snap = await make_tags_router(httpx.ConnectError("refused")).get_status()
+    assert down_snap.ollama_reachable is False
+    assert down_snap.configured_local_model == "qwen3.5:9b"
+    assert down_snap.configured_local_model_available is False
+    assert down_snap.local_available is False
+    assert down_snap.active_default_model is None
+
+    # 2. Ollama running (HTTP 200) with empty tags -> reachable, but configured model missing.
+    empty_snap = await make_tags_router([]).get_status()
+    assert empty_snap.ollama_reachable is True
+    assert empty_snap.configured_local_model == "qwen3.5:9b"
+    assert empty_snap.configured_local_model_available is False
+    assert empty_snap.local_available is False
+    assert empty_snap.active_default_model is None
+
+    # 3. Different model/size installed must NOT mark qwen3.5:9b ready.
+    other_snap = await make_tags_router(["qwen3.5:4b", "gemma3:4b"]).get_status()
+    assert other_snap.ollama_reachable is True
+    assert other_snap.local_models == ("qwen3.5:4b", "gemma3:4b")
+    assert other_snap.configured_local_model_available is False
+    assert other_snap.local_available is False
+    assert other_snap.active_default_model is None
+
+    # 4. Exact configured model installed -> ready.
+    ready_snap = await make_tags_router(["gemma3:4b", "qwen3.5:9b"]).get_status()
+    assert ready_snap.ollama_reachable is True
+    assert ready_snap.configured_local_model_available is True
+    assert ready_snap.local_available is True
+    assert ready_snap.active_default_model == "qwen3.5:9b"
+    assert ready_snap.fallback_active is True
+
+    # 5. Cloud configured + private override flag reported without exposing secrets.
+    cloud_snap = await make_tags_router(
+        [],
+        with_cloud=True,
+        allow_cloud_private=True,
+    ).get_status()
+    assert cloud_snap.free_cloud_providers == ("openrouter", "groq")
+    assert cloud_snap.cloud_private_allowed is True
+    assert cloud_snap.configured_local_model_available is False
+    assert "do-not-leak" not in repr(cloud_snap)

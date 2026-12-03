@@ -124,6 +124,10 @@ class ProviderStatusOut(_APISchema):
     fallback_active: bool
     fallback_notice: str | None
     zero_cost_enforced: Literal[True] = True
+    ollama_reachable: bool
+    configured_local_model: str | None = None
+    configured_local_model_available: bool = False
+    cloud_private_allowed: bool = False
 
 
 def get_discussion_service(request: Request) -> DiscussionService:
@@ -209,6 +213,19 @@ async def get_providers_status(request: Request) -> ProviderStatusOut:
     """Return zero-cost provider readiness without revealing secrets."""
     service = get_discussion_service(request)
     snap = await service.get_provider_status()
+    ollama_reachable = (
+        snap.ollama_reachable if snap.ollama_reachable is not None else snap.local_available
+    )
+    configured_local_model = snap.configured_local_model
+    if configured_local_model is None and snap.local_available and not snap.free_cloud_providers:
+        configured_local_model = snap.active_default_model or (
+            snap.local_models[0] if snap.local_models else None
+        )
+    configured_local_model_available = (
+        snap.configured_local_model_available
+        if snap.configured_local_model_available is not None
+        else (snap.local_available and bool(snap.local_models))
+    )
     return ProviderStatusOut(
         local_available=snap.local_available,
         local_models=list(snap.local_models),
@@ -217,6 +234,10 @@ async def get_providers_status(request: Request) -> ProviderStatusOut:
         fallback_active=snap.fallback_active,
         fallback_notice=snap.fallback_notice,
         zero_cost_enforced=True,
+        ollama_reachable=ollama_reachable,
+        configured_local_model=configured_local_model,
+        configured_local_model_available=configured_local_model_available,
+        cloud_private_allowed=snap.cloud_private_allowed,
     )
 
 

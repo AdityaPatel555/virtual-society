@@ -2,12 +2,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { IconHistory } from "../components/Icons";
-import { createDiscussion, listRecentPublicDiscussions } from "../lib/api";
+import {
+  createDiscussion,
+  getProvidersStatus,
+  listRecentPublicDiscussions,
+} from "../lib/api";
 import {
   PRIVATE_VISIBILITY_NOTICE,
   PUBLIC_VISIBILITY_NOTICE,
 } from "../lib/constants";
 import { formatCommentCount, formatRelativeTime } from "../lib/format";
+import { deriveProviderReadiness } from "../lib/readiness";
 import type { DiscussionVisibility } from "../lib/types";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -111,6 +116,27 @@ export function HomePage() {
     queryFn: () => listRecentPublicDiscussions(RECENT_LIMIT),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+  });
+
+  const {
+    data: providerStatus,
+    isLoading: isProviderLoading,
+    isError: isProviderError,
+    isFetching: isProviderFetching,
+    refetch: refetchProviderStatus,
+  } = useQuery({
+    queryKey: ["providers", "status"],
+    queryFn: getProvidersStatus,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+
+  const readiness = deriveProviderReadiness({
+    visibility,
+    status: providerStatus,
+    isLoading: isProviderLoading,
+    isError: isProviderError,
   });
 
   const recentDiscussions = (recentData?.items ?? []).slice(0, RECENT_LIMIT);
@@ -308,6 +334,49 @@ export function HomePage() {
               <p className="mt-2.5 text-xs text-text-secondary">{submitError}</p>
             ) : null}
           </form>
+
+          {readiness.kind === "ready" && readiness.subtleText ? (
+            <p className="mt-2.5 px-1 text-xs text-text-muted">
+              {readiness.subtleText}
+            </p>
+          ) : null}
+
+          {readiness.title ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-text-primary">
+                    {readiness.title}
+                  </p>
+                  {readiness.detail ? (
+                    <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                      {readiness.detail}
+                    </p>
+                  ) : null}
+                  {readiness.command ? (
+                    <code className="mt-2 inline-block rounded-lg border border-border-subtle bg-bg-primary/70 px-2.5 py-1 font-mono text-[11px] text-text-primary">
+                      {readiness.command}
+                    </code>
+                  ) : null}
+                </div>
+
+                {readiness.showCheckAgain ? (
+                  <button
+                    type="button"
+                    onClick={() => void refetchProviderStatus()}
+                    disabled={isProviderFetching}
+                    className="shrink-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-border-subtle disabled:opacity-50"
+                  >
+                    {isProviderFetching ? "Checking..." : "Check again"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <section aria-labelledby="recent-conversations-heading" className="mt-9">

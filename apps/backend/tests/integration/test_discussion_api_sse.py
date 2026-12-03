@@ -672,3 +672,39 @@ def test_private_discussion_end_to_end_never_contacts_cloud_adapters() -> None:
         )
         assert paused["status"] == "paused_no_model"
         assert all(url == "http://127.0.0.1:11434/api/chat" for url in called_urls)
+
+
+def test_providers_status_endpoint_reports_exact_local_model_readiness_without_secrets() -> None:
+    """GET /api/v1/providers/status exposes model readiness and privacy flags without secrets."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith("/api/tags"):
+            return httpx.Response(200, json={"models": [{"name": "gemma3:4b"}]})
+        return httpx.Response(404)
+
+    router = ModelRouter(
+        ModelRouterConfig(
+            openrouter_api_key="or-super-secret-value",
+            groq_api_key="groq-super-secret-value",
+            allow_cloud_private=False,
+            ollama_model="qwen3.5:9b",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+    repo = SQLiteSocietyRepository(":memory:")
+    service = DiscussionService(repository=repo, model_router=router, research_enabled=False)
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/providers/status")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["ollama_reachable"] is True
+        assert body["configured_local_model"] == "qwen3.5:9b"
+        assert body["configured_local_model_available"] is False
+        assert body["local_available"] is False
+        assert body["local_models"] == ["gemma3:4b"]
+        assert body["free_cloud_providers"] == ["openrouter", "groq"]
+        assert body["cloud_private_allowed"] is False
+        assert body["zero_cost_enforced"] is True
+        assert "super-secret" not in resp.text

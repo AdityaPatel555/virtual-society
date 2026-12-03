@@ -2,6 +2,7 @@
 
 import os
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -100,6 +101,10 @@ class ProviderStatusSnapshot:
     fallback_active: bool
     fallback_notice: str | None
     zero_cost_enforced: Literal[True] = True
+    ollama_reachable: bool | None = None
+    configured_local_model: str | None = None
+    configured_local_model_available: bool | None = None
+    cloud_private_allowed: bool = False
 
 
 class TextModelGateway(Protocol):
@@ -127,6 +132,20 @@ def _env_value(name: str) -> str | None:
         return None
     stripped = raw.strip()
     return stripped or None
+
+
+def _is_local_model_installed(configured_model: str, installed_models: Sequence[str]) -> bool:
+    """Match an Ollama model tag exactly (or allow ':latest' only for untagged names)."""
+    target = configured_model.strip()
+    if not target:
+        return False
+    installed = {model.strip() for model in installed_models if model and model.strip()}
+    if target in installed:
+        return True
+    last_segment = target.rsplit("/", 1)[-1]
+    if ":" not in last_segment:
+        return f"{target}:latest" in installed
+    return False
 
 
 def build_local_fallback_notice(model: str) -> str:
@@ -558,25 +577,31 @@ class ModelRouter:
         """Probe configured cloud keys and local Ollama tags safely without exposing secrets."""
         cloud = [provider for provider, _ in self._configured_cloud_candidates("public")]
         local_models: list[str] = []
-        local_available = False
+        ollama_reachable = False
         try:
             async with self._build_client(2.0) as client:
                 response = await client.get(f"{self._config.ollama_base_url}/api/tags")
                 response.raise_for_status()
                 data = response.json()
-                raw_models = data.get("models", [])
-                local_models = [
-                    str(item["name"])
-                    for item in raw_models
-                    if isinstance(item, dict) and item.get("name")
-                ]
-                local_available = len(local_models) > 0 or response.status_code == 200
-        except httpx.HTTPError:
-            local_available = False
+                if isinstance(data, dict) and isinstance(data.get("models", []), list):
+                    raw_models = data.get("models", [])
+                    local_models = [
+                        str(item["name"])
+                        for item in raw_models
+                        if isinstance(item, dict) and item.get("name")
+                    ]
+                    ollama_reachable = True
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+            ollama_reachable = False
 
-        fallback_active = not cloud and local_available
+        configured_local_model = self._config.ollama_model
+        configured_local_model_available = ollama_reachable and _is_local_model_installed(
+            configured_local_model, local_models
+        )
+        local_available = configured_local_model_available
+        fallback_active = not cloud and configured_local_model_available
         fallback_notice = (
-            build_local_fallback_notice(self._config.ollama_model) if fallback_active else None
+            build_local_fallback_notice(configured_local_model) if fallback_active else None
         )
         active_default: str | None = None
         if cloud:
@@ -587,12 +612,8 @@ class ModelRouter:
                 active_default = self._config.groq_model
             elif first_provider == "gemini":
                 active_default = self._config.gemini_model
-        elif local_available:
-            active_default = (
-                self._config.ollama_model
-                if self._config.ollama_model in local_models or not local_models
-                else local_models[0]
-            )
+        elif configured_local_model_available:
+            active_default = configured_local_model
 
         return ProviderStatusSnapshot(
             local_available=local_available,
@@ -602,4 +623,8 @@ class ModelRouter:
             fallback_active=fallback_active,
             fallback_notice=fallback_notice,
             zero_cost_enforced=True,
+            ollama_reachable=ollama_reachable,
+            configured_local_model=configured_local_model,
+            configured_local_model_available=configured_local_model_available,
+            cloud_private_allowed=self._config.allow_cloud_private is True,
         )

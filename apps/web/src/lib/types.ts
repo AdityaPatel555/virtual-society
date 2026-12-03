@@ -66,6 +66,10 @@ export interface ProvidersStatus {
   fallback_active: boolean;
   fallback_notice: string | null;
   zero_cost_enforced: true;
+  ollama_reachable?: boolean;
+  configured_local_model?: string | null;
+  configured_local_model_available?: boolean;
+  cloud_private_allowed?: boolean;
 }
 
 export interface TypingEventPayload {

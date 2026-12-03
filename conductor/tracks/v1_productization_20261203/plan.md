@@ -18,9 +18,9 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Fix `failed` status masking and SSE disconnect handling in frontend
   - [x] Add unit tests in `apps/web/tests/minimalClient.test.ts` for `"status": "failed"` followed by `"paused"` and SSE error state handling.
   - [x] Update `applyDiscussionSseEvent` in `apps/web/src/lib/discussionState.ts` and pass `onError` + reconnect/refresh UI in `apps/web/src/pages/DiscussionPage.tsx`.
-- [ ] Task: Surface model/Ollama readiness in `HomePage.tsx`
-  - [ ] Add frontend unit tests for provider readiness status formatting/states.
-  - [ ] Query `getProvidersStatus()` in `HomePage.tsx` and render an unobtrusive warning/setup banner when no local or free cloud model is available.
+- [x] Task: Surface model/Ollama readiness in `HomePage.tsx`
+  - [x] Add frontend unit tests for provider readiness status formatting/states.
+  - [x] Query `getProvidersStatus()` in `HomePage.tsx` and render an unobtrusive warning/setup banner when no local or free cloud model is available.
 - [ ] Task: Wire frontend unit tests into `package.json` and GitHub Actions CI
   - [ ] Add `"test"` script in `apps/web/package.json` running all `apps/web/tests/*.test.ts`.
   - [ ] Add `pnpm test` step to `.github/workflows/ci.yml`.

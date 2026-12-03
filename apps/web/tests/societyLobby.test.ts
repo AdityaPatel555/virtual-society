@@ -1,8 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { listRecentPublicDiscussions } from "../src/lib/api.ts";
+import { getProvidersStatus, listRecentPublicDiscussions } from "../src/lib/api.ts";
 import { formatCommentCount } from "../src/lib/format.ts";
+import { deriveProviderReadiness } from "../src/lib/readiness.ts";
+import type { ProvidersStatus } from "../src/lib/types.ts";
+
+function makeProviderStatus(overrides: Partial<ProvidersStatus> = {}): ProvidersStatus {
+  return {
+    local_available: false,
+    local_models: [],
+    free_cloud_providers: [],
+    active_default_model: null,
+    fallback_active: false,
+    fallback_notice: null,
+    zero_cost_enforced: true,
+    ollama_reachable: false,
+    configured_local_model: "qwen3.5:9b",
+    configured_local_model_available: false,
+    cloud_private_allowed: false,
+    ...overrides,
+  };
+}
 
 describe("Society Lobby helpers and recent-public API client", () => {
   it("formats singular, zero, and plural comment counts", () => {
@@ -58,5 +77,129 @@ describe("Society Lobby helpers and recent-public API client", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("fetches /api/v1/providers/status and derives visibility-aware readiness accurately", async () => {
+    const originalFetch = globalThis.fetch;
+    const payload = makeProviderStatus({
+      ollama_reachable: true,
+      local_models: ["gemma3:4b"],
+      configured_local_model: "qwen3.5:9b",
+      configured_local_model_available: false,
+      free_cloud_providers: ["openrouter"],
+      cloud_private_allowed: false,
+    });
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+
+    try {
+      const fetched = await getProvidersStatus();
+      assert.equal(fetched.configured_local_model, "qwen3.5:9b");
+      assert.equal(fetched.configured_local_model_available, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // 1. Ollama unreachable + no cloud fallback.
+    const down = deriveProviderReadiness({
+      visibility: "public",
+      status: makeProviderStatus({ ollama_reachable: false }),
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(down.kind, "ollama_unavailable");
+    assert.match(down.title ?? "", /not running/i);
+    assert.equal(down.command, "ollama serve");
+    assert.equal(down.showCheckAgain, true);
+
+    // 2. Healthy: Ollama reachable with configured model installed -> subtle indicator only.
+    const ready = deriveProviderReadiness({
+      visibility: "private",
+      status: makeProviderStatus({
+        ollama_reachable: true,
+        local_available: true,
+        local_models: ["qwen3.5:9b"],
+        configured_local_model: "qwen3.5:9b",
+        configured_local_model_available: true,
+        active_default_model: "qwen3.5:9b",
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(ready.kind, "ready");
+    assert.equal(ready.title, null);
+    assert.equal(ready.showCheckAgain, false);
+    assert.match(ready.subtleText ?? "", /qwen3\.5:9b/);
+
+    // 3 & 4. Ollama reachable, different model installed, configured model missing.
+    const missing = deriveProviderReadiness({
+      visibility: "public",
+      status: makeProviderStatus({
+        ollama_reachable: true,
+        local_available: false,
+        local_models: ["gemma3:4b"],
+        configured_local_model: "qwen3.5:9b",
+        configured_local_model_available: false,
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(missing.kind, "model_missing");
+    assert.match(missing.title ?? "", /Ollama is running.*qwen3\.5:9b/i);
+    assert.equal(missing.command, "ollama pull qwen3.5:9b");
+
+    // 5, 6, 8. Visibility switching with configured cloud fallback + override disabled.
+    const cloudOnlyStatus = makeProviderStatus({
+      ollama_reachable: false,
+      free_cloud_providers: ["openrouter"],
+      cloud_private_allowed: false,
+    });
+    const publicCloud = deriveProviderReadiness({
+      visibility: "public",
+      status: cloudOnlyStatus,
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(publicCloud.kind, "cloud_fallback");
+    assert.match(publicCloud.detail ?? "", /openrouter/i);
+    assert.match(publicCloud.detail ?? "", /not live-verified/i);
+
+    const privateBlocked = deriveProviderReadiness({
+      visibility: "private",
+      status: cloudOnlyStatus,
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(privateBlocked.kind, "ollama_unavailable");
+    assert.match(privateBlocked.detail ?? "", /privacy settings/i);
+
+    // 7. Private with explicit override enabled allows cloud fallback.
+    const privateOptIn = deriveProviderReadiness({
+      visibility: "private",
+      status: makeProviderStatus({
+        ollama_reachable: false,
+        free_cloud_providers: ["groq"],
+        cloud_private_allowed: true,
+      }),
+      isLoading: false,
+      isError: false,
+    });
+    assert.equal(privateOptIn.kind, "cloud_fallback");
+    assert.match(privateOptIn.detail ?? "", /groq/i);
+
+    // 10. Status API error -> check_failed, never falsely reports Ollama offline.
+    const checkFailed = deriveProviderReadiness({
+      visibility: "public",
+      status: undefined,
+      isLoading: false,
+      isError: true,
+    });
+    assert.equal(checkFailed.kind, "check_failed");
+    assert.doesNotMatch(checkFailed.title ?? "", /Ollama is not running/i);
+    assert.equal(checkFailed.showCheckAgain, true);
   });
 });
