@@ -5,7 +5,8 @@ export type DiscussionStatus =
   | "running"
   | "completed"
   | "stopped"
-  | "paused_no_model";
+  | "paused_no_model"
+  | "failed";
 
 export type AuthorType = "human" | "inhabitant";
 
@@ -78,12 +79,18 @@ export interface NoticeEventPayload {
 
 export interface StatusEventPayload {
   status: DiscussionStatus;
+  error?: string | null;
+  reason?: string;
 }
 
 export interface PausedEventPayload {
-  error: string;
+  error?: string | null;
+  status?: DiscussionStatus;
+  reason?: string;
 }
 
 export interface CompletedEventPayload {
   status: "completed" | "stopped";
+  error?: string | null;
+  reason?: string;
 }

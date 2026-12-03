@@ -14,6 +14,30 @@ export interface DiscussionStreamState {
   typingHandles: string[];
 }
 
+export type StreamConnectionPhase = "connected" | "reconnecting" | "disconnected";
+
+export interface StreamConnectionState {
+  phase: StreamConnectionPhase;
+  consecutiveErrors: number;
+  message: string | null;
+}
+
+export const INITIAL_CONNECTION_STATE: StreamConnectionState = {
+  phase: "connected",
+  consecutiveErrors: 0,
+  message: null,
+};
+
+export const MAX_TRANSIENT_STREAM_ERRORS = 3;
+
+export interface DiscussionStatusBanner {
+  kind: "paused_no_model" | "failed" | "interrupted" | "stopped";
+  label: string;
+  title: string;
+  hint: string | null;
+  showRetry: boolean;
+}
+
 export interface CommentThreadNode {
   message: DiscussionMessage;
   depth: number;
@@ -281,11 +305,17 @@ export function applyDiscussionSseEvent(
         return state;
       }
       const nextStatus = data.status as DiscussionStatus;
+      let nextError = state.discussion.error;
+      if (nextStatus === "running" || nextStatus === "completed") {
+        nextError = null;
+      } else if (typeof data.error === "string" && data.error.trim().length > 0) {
+        nextError = data.error;
+      }
       return {
         discussion: {
           ...state.discussion,
           status: nextStatus,
-          error: nextStatus === "running" ? null : state.discussion.error,
+          error: nextError,
         },
         typingHandles: isDiscussionRunning(nextStatus) ? state.typingHandles : [],
       };
@@ -293,14 +323,31 @@ export function applyDiscussionSseEvent(
 
     case "paused": {
       const data = payload as Partial<PausedEventPayload>;
+      const explicitStatus =
+        data.status === "paused_no_model" ||
+        data.status === "failed" ||
+        data.status === "stopped"
+          ? data.status
+          : null;
+      const preservedTerminalStatus =
+        state.discussion.status === "failed" || state.discussion.status === "stopped"
+          ? state.discussion.status
+          : null;
+      const nextStatus: DiscussionStatus =
+        explicitStatus ?? preservedTerminalStatus ?? "paused_no_model";
+      const incomingError =
+        typeof data.error === "string" && data.error.trim().length > 0
+          ? data.error
+          : null;
+      const fallbackError =
+        nextStatus === "failed"
+          ? "Discussion failed due to an unexpected backend error."
+          : "No model is currently available.";
       return {
         discussion: {
           ...state.discussion,
-          status: "paused_no_model",
-          error:
-            typeof data.error === "string" && data.error.trim().length > 0
-              ? data.error
-              : "No model is currently available.",
+          status: nextStatus,
+          error: incomingError ?? state.discussion.error ?? fallbackError,
         },
         typingHandles: [],
       };
@@ -310,10 +357,20 @@ export function applyDiscussionSseEvent(
       const data = payload as Partial<CompletedEventPayload>;
       const nextStatus: DiscussionStatus =
         data.status === "stopped" ? "stopped" : "completed";
+      const incomingError =
+        nextStatus === "stopped" &&
+        typeof data.error === "string" &&
+        data.error.trim().length > 0
+          ? data.error
+          : null;
       return {
         discussion: {
           ...state.discussion,
           status: nextStatus,
+          error:
+            nextStatus === "completed"
+              ? null
+              : incomingError ?? state.discussion.error,
         },
         typingHandles: [],
       };
@@ -322,4 +379,250 @@ export function applyDiscussionSseEvent(
     default:
       return state;
   }
+}
+
+export function resetStreamConnectionState(): StreamConnectionState {
+  return { ...INITIAL_CONNECTION_STATE };
+}
+
+export function applyStreamConnectionError(
+  current: StreamConnectionState,
+  info: { isClosed: boolean },
+): StreamConnectionState {
+  const nextErrors = current.consecutiveErrors + 1;
+  if (info.isClosed || nextErrors >= MAX_TRANSIENT_STREAM_ERRORS) {
+    return {
+      phase: "disconnected",
+      consecutiveErrors: nextErrors,
+      message:
+        "Lost connection to the live discussion stream. Your loaded messages are preserved.",
+    };
+  }
+  return {
+    phase: "reconnecting",
+    consecutiveErrors: nextErrors,
+    message: "Connection interrupted. Reconnecting...",
+  };
+}
+
+export function describeDiscussionStatusBanner(
+  discussion: Pick<DiscussionDetail, "status" | "error">,
+): DiscussionStatusBanner | null {
+  if (discussion.status === "paused_no_model") {
+    return {
+      kind: "paused_no_model",
+      label: "Paused",
+      title:
+        discussion.error ??
+        "Discussion paused because no free or local model is currently available.",
+      hint: "All messages above are preserved. Check that Ollama is running or configure a free provider, then retry.",
+      showRetry: true,
+    };
+  }
+
+  if (discussion.status === "failed") {
+    return {
+      kind: "failed",
+      label: "Failed",
+      title:
+        discussion.error ??
+        "The discussion stopped because of an unexpected backend error.",
+      hint: "All messages above are preserved. You can retry the discussion or post a new comment.",
+      showRetry: true,
+    };
+  }
+
+  if (discussion.status === "stopped") {
+    if (discussion.error) {
+      return {
+        kind: "interrupted",
+        label: "Interrupted",
+        title: discussion.error,
+        hint: "All messages above are preserved. Click Retry to resume where the discussion left off.",
+        showRetry: true,
+      };
+    }
+    return {
+      kind: "stopped",
+      label: "Stopped",
+      title: "Discussion stopped.",
+      hint: null,
+      showRetry: false,
+    };
+  }
+
+  if (discussion.error) {
+    return {
+      kind: "failed",
+      label: "Error",
+      title: discussion.error,
+      hint: "All messages above are preserved.",
+      showRetry: true,
+    };
+  }
+
+  return null;
+}
+
+export interface StreamSessionSubscribeOptions {
+  lastEventId: string | number | null;
+  onOpen: () => void;
+  onEvent: (eventType: string, payload: unknown, eventId: string | null) => void;
+  onError: (info: { readyState: number; isClosed: boolean }) => void;
+}
+
+export interface DiscussionStreamSessionOptions {
+  discussionId: string;
+  initialLastEventId?: string | number | null;
+  subscribe: (
+    discussionId: string,
+    options: StreamSessionSubscribeOptions,
+  ) => () => void;
+  fetchDiscussion: (discussionId: string) => Promise<DiscussionDetail>;
+  onStreamState: (
+    updater: (current: DiscussionStreamState | null) => DiscussionStreamState | null,
+  ) => void;
+  onConnectionState: (state: StreamConnectionState) => void;
+  onLastEventId?: (eventId: string | number | null) => void;
+}
+
+export interface DiscussionStreamSession {
+  start: () => void;
+  reconnect: () => Promise<void>;
+  dispose: () => void;
+  getLastEventId: () => string | number | null;
+}
+
+export function createDiscussionStreamSession(
+  options: DiscussionStreamSessionOptions,
+): DiscussionStreamSession {
+  let disposed = false;
+  let unsubscribe: (() => void) | null = null;
+  let lastEventId: string | number | null = options.initialLastEventId ?? null;
+  let connectionState: StreamConnectionState = resetStreamConnectionState();
+  let reconnectInFlight = false;
+
+  const setConnectionState = (next: StreamConnectionState) => {
+    connectionState = next;
+    options.onConnectionState(next);
+  };
+
+  const closeActiveStream = () => {
+    if (unsubscribe) {
+      const cleanup = unsubscribe;
+      unsubscribe = null;
+      cleanup();
+    }
+  };
+
+  const start = () => {
+    if (disposed || unsubscribe !== null) {
+      return;
+    }
+    unsubscribe = options.subscribe(options.discussionId, {
+      lastEventId,
+      onOpen: () => {
+        if (disposed) {
+          return;
+        }
+        if (connectionState.phase !== "connected") {
+          setConnectionState(resetStreamConnectionState());
+        }
+      },
+      onEvent: (eventType, payload, eventId) => {
+        if (disposed) {
+          return;
+        }
+        if (eventId) {
+          lastEventId = eventId;
+          options.onLastEventId?.(eventId);
+        }
+        if (connectionState.phase !== "connected" || connectionState.consecutiveErrors > 0) {
+          setConnectionState(resetStreamConnectionState());
+        }
+        options.onStreamState((current) =>
+          current ? applyDiscussionSseEvent(current, eventType, payload) : current,
+        );
+      },
+      onError: (info) => {
+        if (disposed) {
+          return;
+        }
+        const nextConnection = applyStreamConnectionError(connectionState, info);
+        setConnectionState(nextConnection);
+        if (nextConnection.phase === "disconnected") {
+          closeActiveStream();
+        }
+      },
+    });
+  };
+
+  const reconnect = async () => {
+    if (disposed || reconnectInFlight) {
+      return;
+    }
+    reconnectInFlight = true;
+    closeActiveStream();
+    setConnectionState({
+      phase: "reconnecting",
+      consecutiveErrors: 0,
+      message: "Reconnecting to discussion stream...",
+    });
+
+    try {
+      const detail = await options.fetchDiscussion(options.discussionId);
+      if (disposed) {
+        return;
+      }
+      if (typeof detail.last_event_seq === "number") {
+        const currentNumeric =
+          typeof lastEventId === "number"
+            ? lastEventId
+            : typeof lastEventId === "string"
+              ? Number(lastEventId)
+              : NaN;
+        if (Number.isNaN(currentNumeric) || detail.last_event_seq > currentNumeric) {
+          lastEventId = detail.last_event_seq;
+          options.onLastEventId?.(lastEventId);
+        }
+      }
+      options.onStreamState((current) => ({
+        discussion: detail,
+        typingHandles: isDiscussionRunning(detail.status)
+          ? (current?.typingHandles ?? [])
+          : [],
+      }));
+      setConnectionState(resetStreamConnectionState());
+      if (isDiscussionRunning(detail.status)) {
+        start();
+      }
+    } catch {
+      if (disposed) {
+        return;
+      }
+      setConnectionState({
+        phase: "disconnected",
+        consecutiveErrors: MAX_TRANSIENT_STREAM_ERRORS,
+        message:
+          "Unable to reconnect to the discussion stream. Your loaded messages are preserved.",
+      });
+    } finally {
+      reconnectInFlight = false;
+    }
+  };
+
+  const dispose = () => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    closeActiveStream();
+  };
+
+  return {
+    start,
+    reconnect,
+    dispose,
+    getLastEventId: () => lastEventId,
+  };
 }

@@ -12,6 +12,8 @@ import {
   postComment,
   resumeDiscussion,
   stopDiscussion,
+  subscribeToDiscussionStream,
+  type EventSourceLike,
 } from "../src/lib/api.ts";
 import {
   DISCLOSURE_STORAGE_KEY,
@@ -21,10 +23,15 @@ import {
 } from "../src/lib/constants.ts";
 import {
   applyDiscussionSseEvent,
+  createDiscussionStreamSession,
+  describeDiscussionStatusBanner,
   extractKnownHandles,
   getVisibleComments,
+  INITIAL_CONNECTION_STATE,
+  MAX_TRANSIENT_STREAM_ERRORS,
   mergeDiscussionMessage,
   type DiscussionStreamState,
+  type StreamConnectionState,
 } from "../src/lib/discussionState.ts";
 import {
   applyMentionSuggestion,
@@ -326,5 +333,293 @@ describe("API URL & fetch client", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+class MockEventSource implements EventSourceLike {
+  readonly url: string;
+  readyState = 1;
+  onopen: ((event: Event) => unknown) | null = null;
+  onerror: ((event: Event) => unknown) | null = null;
+  closed = false;
+  readonly listeners = new Map<string, Set<(event: MessageEvent<string>) => void>>();
+
+  constructor(url: string) {
+    this.url = url;
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void {
+    const existing = this.listeners.get(type) ?? new Set();
+    existing.add(listener);
+    this.listeners.set(type, existing);
+  }
+
+  removeEventListener(type: string, listener: (event: MessageEvent<string>) => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.readyState = 2;
+  }
+
+  emitEvent(type: string, payload: unknown, lastEventId = ""): void {
+    const event = {
+      data: JSON.stringify(payload),
+      lastEventId,
+    } as MessageEvent<string>;
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
+
+  emitOpen(): void {
+    this.readyState = 1;
+    this.onopen?.(new Event("open"));
+  }
+
+  emitError(readyState = 0): void {
+    this.readyState = readyState;
+    this.onerror?.(new Event("error"));
+  }
+
+  totalListenerCount(): number {
+    let total = 0;
+    for (const set of this.listeners.values()) {
+      total += set.size;
+    }
+    return total;
+  }
+}
+
+describe("A4 truthful status handling and SSE connection recovery", () => {
+  it("preserves failed status when followed by generic paused event and respects explicit status", () => {
+    let state: DiscussionStreamState = {
+      discussion: makeDiscussion({ status: "running" }),
+      typingHandles: ["maya_builds"],
+    };
+
+    state = applyDiscussionSseEvent(state, "status", { status: "failed" });
+    assert.equal(state.discussion.status, "failed");
+    assert.deepEqual(state.typingHandles, []);
+
+    state = applyDiscussionSseEvent(state, "paused", {
+      error: "Paid endpoint 'openai' is forbidden.",
+    });
+    assert.equal(state.discussion.status, "failed");
+    assert.equal(state.discussion.error, "Paid endpoint 'openai' is forbidden.");
+
+    // Explicit status on paused payload is respected when present.
+    state = applyDiscussionSseEvent(
+      { discussion: makeDiscussion({ status: "running" }), typingHandles: [] },
+      "paused",
+      { status: "stopped", error: "Stopped cleanly." },
+    );
+    assert.equal(state.discussion.status, "stopped");
+    assert.equal(state.discussion.error, "Stopped cleanly.");
+  });
+
+  it("preserves paused_no_model, stopped, completed, and A2 restart-recovery payloads", () => {
+    let pausedState: DiscussionStreamState = {
+      discussion: makeDiscussion({ status: "running" }),
+      typingHandles: [],
+    };
+    pausedState = applyDiscussionSseEvent(pausedState, "status", { status: "paused_no_model" });
+    pausedState = applyDiscussionSseEvent(pausedState, "paused", {
+      error: "Ollama unreachable.",
+    });
+    assert.equal(pausedState.discussion.status, "paused_no_model");
+    assert.equal(pausedState.discussion.error, "Ollama unreachable.");
+
+    // Legitimate stopped status is preserved even if followed by paused or completed.
+    let stoppedState: DiscussionStreamState = {
+      discussion: makeDiscussion({ status: "running" }),
+      typingHandles: [],
+    };
+    stoppedState = applyDiscussionSseEvent(stoppedState, "status", { status: "stopped" });
+    stoppedState = applyDiscussionSseEvent(stoppedState, "paused", { error: "Stopped." });
+    assert.equal(stoppedState.discussion.status, "stopped");
+
+    // A2 restart-recovery events populate stopped + restart error cleanly.
+    let restartState: DiscussionStreamState = {
+      discussion: makeDiscussion({ status: "running" }),
+      typingHandles: ["maya_builds"],
+    };
+    restartState = applyDiscussionSseEvent(restartState, "status", {
+      status: "stopped",
+      reason: "server_restart",
+      error: "The application restarted while this discussion was running. You can resume it.",
+    });
+    restartState = applyDiscussionSseEvent(restartState, "completed", {
+      status: "stopped",
+      reason: "server_restart",
+      error: "The application restarted while this discussion was running. You can resume it.",
+    });
+    assert.equal(restartState.discussion.status, "stopped");
+    assert.match(restartState.discussion.error ?? "", /restarted/i);
+    assert.deepEqual(restartState.typingHandles, []);
+
+    const completedState = applyDiscussionSseEvent(
+      {
+        discussion: makeDiscussion({ status: "running", error: "stale" }),
+        typingHandles: ["maya_builds"],
+      },
+      "completed",
+      { status: "completed" },
+    );
+    assert.equal(completedState.discussion.status, "completed");
+    assert.equal(completedState.discussion.error, null);
+  });
+
+  it("distinguishes paused_no_model, failed, interrupted, and stopped banners without misleading Ollama hints", () => {
+    const pausedBanner = describeDiscussionStatusBanner({
+      status: "paused_no_model",
+      error: "No model responding.",
+    });
+    assert.equal(pausedBanner?.kind, "paused_no_model");
+    assert.equal(pausedBanner?.showRetry, true);
+    assert.match(pausedBanner?.hint ?? "", /Ollama/i);
+
+    const failedBanner = describeDiscussionStatusBanner({
+      status: "failed",
+      error: "Paid endpoint forbidden.",
+    });
+    assert.equal(failedBanner?.kind, "failed");
+    assert.equal(failedBanner?.showRetry, true);
+    assert.doesNotMatch(failedBanner?.hint ?? "", /Ollama/i);
+
+    const restartBanner = describeDiscussionStatusBanner({
+      status: "stopped",
+      error: "The application restarted while this discussion was running. You can resume it.",
+    });
+    assert.equal(restartBanner?.kind, "interrupted");
+    assert.equal(restartBanner?.showRetry, true);
+    assert.doesNotMatch(restartBanner?.hint ?? "", /Ollama/i);
+
+    const stoppedBanner = describeDiscussionStatusBanner({
+      status: "stopped",
+      error: null,
+    });
+    assert.equal(stoppedBanner?.kind, "stopped");
+    assert.equal(stoppedBanner?.showRetry, false);
+  });
+
+  it("handles transient disconnect -> recovery, persistent failure, manual reconnect without duplicates, and unmount cleanup", async () => {
+    const createdSources: MockEventSource[] = [];
+    let currentState: DiscussionStreamState | null = {
+      discussion: makeDiscussion({
+        status: "running",
+        messages: [makeMessage({ id: "m-1", sequence_number: 1, content: "First message" })],
+      }),
+      typingHandles: [],
+    };
+    let connectionState: StreamConnectionState = { ...INITIAL_CONNECTION_STATE };
+    let fetchCalls = 0;
+
+    const session = createDiscussionStreamSession({
+      discussionId: "disc-1",
+      initialLastEventId: 4,
+      subscribe: (id, opts) =>
+        subscribeToDiscussionStream(id, {
+          lastEventId: opts.lastEventId,
+          onOpen: opts.onOpen,
+          onEvent: opts.onEvent,
+          onError: opts.onError,
+          eventSourceFactory: (url) => {
+            const source = new MockEventSource(url);
+            createdSources.push(source);
+            return source;
+          },
+        }),
+      fetchDiscussion: async () => {
+        fetchCalls += 1;
+        return makeDiscussion({
+          status: "running",
+          last_event_seq: 9,
+          messages: [
+            makeMessage({ id: "m-1", sequence_number: 1, content: "First message" }),
+            makeMessage({ id: "m-2", sequence_number: 2, content: "Caught up via refresh" }),
+          ],
+        });
+      },
+      onStreamState: (updater) => {
+        currentState = updater(currentState);
+      },
+      onConnectionState: (next) => {
+        connectionState = next;
+      },
+    });
+
+    session.start();
+    // Repeated start() does not open duplicate EventSource instances.
+    session.start();
+    assert.equal(createdSources.length, 1);
+    const source1 = createdSources[0]!;
+    assert.match(source1.url, /last_event_id=4/);
+    assert.equal(source1.totalListenerCount(), 6);
+
+    // 1. Transient error (readyState=0) -> reconnecting, discussion status remains running.
+    source1.emitError(0);
+    assert.equal(connectionState.phase, "reconnecting");
+    assert.equal(currentState?.discussion.status, "running");
+    assert.equal(source1.closed, false);
+
+    // 1b. EventSource onopen clears transient reconnecting state cleanly.
+    source1.emitOpen();
+    assert.equal(connectionState.phase, "connected");
+    assert.equal(connectionState.consecutiveErrors, 0);
+
+    // 2. Receiving a valid event after another transient drop clears indicator and updates lastEventId.
+    source1.emitError(0);
+    assert.equal(connectionState.phase, "reconnecting");
+    source1.emitEvent(
+      "message",
+      makeMessage({ id: "m-1b", sequence_number: 2, content: "Live recovered message" }),
+      "7",
+    );
+    assert.equal(connectionState.phase, "connected");
+    assert.equal(connectionState.consecutiveErrors, 0);
+    assert.equal(session.getLastEventId(), "7");
+
+    // 3. Repeated transient errors reaching threshold -> persistent disconnected state + closed source.
+    for (let i = 0; i < MAX_TRANSIENT_STREAM_ERRORS; i += 1) {
+      source1.emitError(0);
+    }
+    assert.equal(connectionState.phase, "disconnected");
+    assert.match(connectionState.message ?? "", /Lost connection/i);
+    assert.equal(source1.closed, true);
+    assert.equal(source1.totalListenerCount(), 0);
+    // Loaded messages and running status are preserved.
+    assert.equal(currentState?.discussion.status, "running");
+    assert.equal(currentState?.discussion.messages.length, 2);
+
+    // 4. Manual reconnect refreshes state, preserves highest event ID, and opens ONE new EventSource.
+    await session.reconnect();
+    assert.equal(fetchCalls, 1);
+    assert.equal(createdSources.length, 2);
+    const source2 = createdSources[1]!;
+    assert.match(source2.url, /last_event_id=9/);
+    assert.equal(connectionState.phase, "connected");
+    assert.equal(currentState?.discussion.messages.length, 2);
+
+    // 5. Immediate EventSource.CLOSED (readyState=2) triggers persistent failure right away.
+    source2.emitError(2);
+    assert.equal(connectionState.phase, "disconnected");
+    assert.equal(source2.closed, true);
+
+    // Reconnect again -> opens source3, then dispose() (unmount/navigation) cleans everything up.
+    await session.reconnect();
+    assert.equal(createdSources.length, 3);
+    const source3 = createdSources[2]!;
+    assert.equal(source3.totalListenerCount(), 6);
+    session.dispose();
+    assert.equal(source3.closed, true);
+    assert.equal(source3.totalListenerCount(), 0);
+    assert.equal(source3.onopen, null);
+    assert.equal(source3.onerror, null);
+
+    // Late events after dispose() are ignored.
+    source3.emitEvent("status", { status: "failed" }, "99");
+    assert.equal(currentState?.discussion.status, "running");
   });
 });

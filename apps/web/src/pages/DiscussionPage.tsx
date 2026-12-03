@@ -11,14 +11,18 @@ import {
   subscribeToDiscussionStream,
 } from "../lib/api";
 import {
-  applyDiscussionSseEvent,
   buildCommentTree,
+  createDiscussionStreamSession,
+  describeDiscussionStatusBanner,
   extractKnownHandles,
   getVisibleComments,
+  INITIAL_CONNECTION_STATE,
   isDiscussionRunning,
   mergeDiscussionMessage,
   type CommentThreadNode,
+  type DiscussionStreamSession,
   type DiscussionStreamState,
+  type StreamConnectionState,
 } from "../lib/discussionState";
 import {
   applyMentionSuggestion,
@@ -145,6 +149,9 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
   const [isSending, setIsSending] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [connectionState, setConnectionState] = useState<StreamConnectionState>(
+    INITIAL_CONNECTION_STATE,
+  );
 
   const [mentionMatch, setMentionMatch] = useState<MentionMatch | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -154,6 +161,7 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastEventIdRef = useRef<string | number | null>(null);
   const isNearBottomRef = useRef(true);
+  const streamSessionRef = useRef<DiscussionStreamSession | null>(null);
 
   const discussion = streamState?.discussion ?? null;
   const typingHandles = streamState?.typingHandles ?? [];
@@ -164,6 +172,7 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
     setStreamState(null);
     setReplyTarget(null);
     setCollapsedIds({});
+    setConnectionState(INITIAL_CONNECTION_STATE);
     lastEventIdRef.current = null;
     isNearBottomRef.current = true;
 
@@ -216,27 +225,36 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
 
   useEffect(() => {
     if (!activeDiscussionId || !isRunning) {
+      setConnectionState(INITIAL_CONNECTION_STATE);
       return;
     }
 
-    const unsubscribe = subscribeToDiscussionStream(activeDiscussionId, {
-      lastEventId: lastEventIdRef.current,
-      onEvent: (eventType, payload, eventId) => {
-        if (eventId) {
-          lastEventIdRef.current = eventId;
-        }
-        setStreamState((current) =>
-          current
-            ? applyDiscussionSseEvent(current, eventType, payload)
-            : current,
-        );
+    const session = createDiscussionStreamSession({
+      discussionId: activeDiscussionId,
+      initialLastEventId: lastEventIdRef.current,
+      subscribe: subscribeToDiscussionStream,
+      fetchDiscussion: getDiscussion,
+      onStreamState: setStreamState,
+      onConnectionState: setConnectionState,
+      onLastEventId: (eventId) => {
+        lastEventIdRef.current = eventId;
       },
     });
+    streamSessionRef.current = session;
+    session.start();
 
     return () => {
-      unsubscribe();
+      if (streamSessionRef.current === session) {
+        streamSessionRef.current = null;
+      }
+      session.dispose();
     };
   }, [activeDiscussionId, isRunning]);
+
+  const statusBanner = useMemo(
+    () => (discussion ? describeDiscussionStatusBanner(discussion) : null),
+    [discussion],
+  );
 
   const commentTree = useMemo(
     () => (discussion ? buildCommentTree(discussion.messages) : []),
@@ -366,6 +384,9 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
           },
         };
       });
+      if (isRunning && connectionState.phase !== "connected") {
+        void streamSessionRef.current?.reconnect();
+      }
     } catch (error) {
       setComposerError(
         error instanceof Error ? error.message : "Could not send message.",
@@ -501,24 +522,70 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
                 </div>
               ) : null}
 
-              {discussion.status === "paused_no_model" || discussion.error ? (
-                <div className="rounded-2xl border border-border-subtle bg-surface px-4 py-3.5">
-                  <p className="text-sm text-text-primary">
-                    {discussion.error ??
-                      "Discussion paused because no free or local model is currently available."}
+              {isRunning && connectionState.phase === "reconnecting" ? (
+                <p role="status" className="pt-1 text-xs text-text-muted">
+                  {connectionState.message ?? "Connection interrupted. Reconnecting..."}
+                </p>
+              ) : null}
+
+              {isRunning && connectionState.phase === "disconnected" ? (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-border-subtle bg-surface px-4 py-3.5"
+                >
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                    Disconnected
+                  </p>
+                  <p className="mt-1 text-sm text-text-primary">
+                    {connectionState.message ??
+                      "Lost connection to the live discussion stream."}
                   </p>
                   <p className="mt-1 text-xs text-text-muted">
-                    All messages above are preserved. Check that Ollama is running or configure a free provider, then retry.
+                    Your loaded messages are preserved. The discussion may still be running on the server.
                   </p>
                   <button
                     type="button"
-                    onClick={() => void handleRetry()}
-                    disabled={isRetrying}
-                    className="mt-3 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-border-subtle disabled:opacity-50"
+                    onClick={() => void streamSessionRef.current?.reconnect()}
+                    className="mt-3 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-border-subtle"
                   >
-                    {isRetrying ? "Retrying..." : "Retry"}
+                    Reconnect
                   </button>
                 </div>
+              ) : null}
+
+              {statusBanner ? (
+                statusBanner.kind === "stopped" ? (
+                  <p role="status" className="pt-1 text-xs text-text-muted">
+                    {statusBanner.title}
+                  </p>
+                ) : (
+                  <div
+                    role={statusBanner.kind === "failed" ? "alert" : "status"}
+                    className="rounded-2xl border border-border-subtle bg-surface px-4 py-3.5"
+                  >
+                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                      {statusBanner.label}
+                    </p>
+                    <p className="mt-1 text-sm text-text-primary">
+                      {statusBanner.title}
+                    </p>
+                    {statusBanner.hint ? (
+                      <p className="mt-1 text-xs text-text-muted">
+                        {statusBanner.hint}
+                      </p>
+                    ) : null}
+                    {statusBanner.showRetry ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRetry()}
+                        disabled={isRetrying}
+                        className="mt-3 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-border-subtle disabled:opacity-50"
+                      >
+                        {isRetrying ? "Retrying..." : "Retry"}
+                      </button>
+                    ) : null}
+                  </div>
+                )
               ) : null}
             </section>
             <div ref={bottomRef} />

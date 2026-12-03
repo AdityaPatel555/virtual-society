@@ -160,11 +160,29 @@ export function resumeDiscussion(id: string): Promise<DiscussionDetail> {
   );
 }
 
+export interface EventSourceLike {
+  readonly readyState: number;
+  onopen: ((event: Event) => unknown) | null;
+  onerror: ((event: Event) => unknown) | null;
+  addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void;
+  removeEventListener(type: string, listener: (event: MessageEvent<string>) => void): void;
+  close(): void;
+}
+
+export interface StreamErrorInfo {
+  readyState: number;
+  isClosed: boolean;
+}
+
 export interface DiscussionStreamHandlers {
   lastEventId?: string | number | null;
   onEvent: (eventType: string, payload: unknown, eventId: string | null) => void;
-  onError?: () => void;
+  onOpen?: () => void;
+  onError?: (info: StreamErrorInfo) => void;
+  eventSourceFactory?: (url: string) => EventSourceLike;
 }
+
+const EVENT_SOURCE_CLOSED = 2;
 
 const STREAM_EVENT_TYPES = [
   "typing",
@@ -185,27 +203,63 @@ export function subscribeToDiscussionStream(
     lastEventId: handlers.lastEventId,
   });
 
-  const source = new EventSource(streamUrl);
+  const createSource =
+    handlers.eventSourceFactory ?? ((url: string) => new EventSource(url));
+  const source = createSource(streamUrl);
+  let disposed = false;
+
+  const listeners: Array<{
+    eventType: string;
+    listener: (rawEvent: MessageEvent<string>) => void;
+  }> = [];
 
   for (const eventType of STREAM_EVENT_TYPES) {
-    source.addEventListener(eventType, (rawEvent) => {
-      const messageEvent = rawEvent as MessageEvent<string>;
+    const listener = (rawEvent: MessageEvent<string>) => {
+      if (disposed) {
+        return;
+      }
       let parsed: unknown = null;
       try {
-        parsed = JSON.parse(messageEvent.data);
+        parsed = JSON.parse(rawEvent.data);
       } catch {
         return;
       }
-      const eventId = messageEvent.lastEventId ? messageEvent.lastEventId : null;
+      const eventId = rawEvent.lastEventId ? rawEvent.lastEventId : null;
       handlers.onEvent(eventType, parsed, eventId);
-    });
+    };
+    source.addEventListener(eventType, listener);
+    listeners.push({ eventType, listener });
   }
 
+  source.onopen = () => {
+    if (disposed) {
+      return;
+    }
+    handlers.onOpen?.();
+  };
+
   source.onerror = () => {
-    handlers.onError?.();
+    if (disposed) {
+      return;
+    }
+    const closedCode =
+      typeof EventSource !== "undefined" ? EventSource.CLOSED : EVENT_SOURCE_CLOSED;
+    handlers.onError?.({
+      readyState: source.readyState,
+      isClosed: source.readyState === closedCode,
+    });
   };
 
   return () => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    for (const { eventType, listener } of listeners) {
+      source.removeEventListener(eventType, listener);
+    }
+    source.onopen = null;
+    source.onerror = null;
     source.close();
   };
 }

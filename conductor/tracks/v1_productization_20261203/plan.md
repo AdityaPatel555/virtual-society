@@ -15,9 +15,9 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Fix `resume_discussion` mode selection for interrupted human follow-ups
   - [x] Add integration test where `add_human_comment` pauses with `paused_no_model` and `POST /resume` resumes `"human_followup"` for that comment's route/mentions.
   - [x] Update `resume_discussion()` in `discussion.py` to detect pending human follow-up vs. incomplete initial/social phases.
-- [ ] Task: Fix `failed` status masking and SSE disconnect handling in frontend
-  - [ ] Add unit tests in `apps/web/tests/minimalClient.test.ts` for `"status": "failed"` followed by `"paused"` and SSE error state handling.
-  - [ ] Update `applyDiscussionSseEvent` in `apps/web/src/lib/discussionState.ts` and pass `onError` + reconnect/refresh UI in `apps/web/src/pages/DiscussionPage.tsx`.
+- [x] Task: Fix `failed` status masking and SSE disconnect handling in frontend
+  - [x] Add unit tests in `apps/web/tests/minimalClient.test.ts` for `"status": "failed"` followed by `"paused"` and SSE error state handling.
+  - [x] Update `applyDiscussionSseEvent` in `apps/web/src/lib/discussionState.ts` and pass `onError` + reconnect/refresh UI in `apps/web/src/pages/DiscussionPage.tsx`.
 - [ ] Task: Surface model/Ollama readiness in `HomePage.tsx`
   - [ ] Add frontend unit tests for provider readiness status formatting/states.
   - [ ] Query `getProvidersStatus()` in `HomePage.tsx` and render an unobtrusive warning/setup banner when no local or free cloud model is available.
