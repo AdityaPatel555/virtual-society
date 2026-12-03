@@ -1,7 +1,6 @@
 """SQLite-backed SocietyRepository matching the modular monolith storage contract."""
 
 import json
-import os
 import sqlite3
 import threading
 from collections.abc import Sequence
@@ -28,22 +27,19 @@ from virtual_society.cognition.schemas import (
     SemanticMemory,
     SocialRelationship,
 )
+from virtual_society.core.config import (
+    DEFAULT_DB_PATH as DEFAULT_DB_PATH,
+)
+from virtual_society.core.config import (
+    resolve_db_path as resolve_db_path,
+)
+from virtual_society.core.config import (
+    validate_sqlite_db_path,
+)
 
 Visibility = Literal["public", "private"]
 DiscussionStatus = Literal["running", "completed", "stopped", "paused_no_model", "failed"]
 AuthorType = Literal["human", "inhabitant"]
-
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[3] / "data" / "virtual_society.db"
-
-
-def resolve_db_path(explicit_path: str | Path | None = None) -> str:
-    """Resolve the SQLite file path from argument, environment, or default data path."""
-    if explicit_path is not None:
-        return str(explicit_path)
-    env_path = os.getenv("VIRTUAL_SOCIETY_DB_PATH")
-    if env_path and env_path.strip():
-        return env_path.strip()
-    return str(DEFAULT_DB_PATH)
 
 
 def _iso_utc(value: datetime) -> str:
@@ -481,9 +477,7 @@ class SQLiteSocietyRepository:
     """Thread-safe SQLite implementation of ``SocietyRepository``."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
-        self._db_path = resolve_db_path(db_path)
-        if self._db_path != ":memory:" and not self._db_path.startswith("file:"):
-            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._db_path = validate_sqlite_db_path(db_path)
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(
             self._db_path,

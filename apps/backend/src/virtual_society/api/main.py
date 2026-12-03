@@ -1,5 +1,6 @@
 """FastAPI entry point for the Virtual Society backend and unified V1.0 runtime."""
 
+import logging
 import os
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -10,9 +11,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from virtual_society.api.routes.discussions import router as discussions_router
+from virtual_society.core.config import (
+    diagnose_ollama_readiness,
+    load_environment_files,
+    validate_sqlite_db_path,
+)
 from virtual_society.gateway.router import TextModelGateway
 from virtual_society.orchestration.discussion import DiscussionService
 from virtual_society.persistence.repository import SocietyRepository
+
+load_environment_files()
+
+_STARTUP_LOGGER = logging.getLogger("virtual_society.startup")
 
 _DEFAULT_LOCAL_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
@@ -158,14 +168,29 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        load_environment_files()
         active_service = getattr(application.state, "discussion_service", None)
         if active_service is None:
             application.state.discussion_service = discussion_service or DiscussionService(
                 repository=repository,
                 model_router=model_router,
             )
+            active_service = application.state.discussion_service
         else:
             active_service.recover_interrupted_discussions()
+
+        db_path = getattr(active_service.repository, "db_path", None)
+        if db_path is not None:
+            validate_sqlite_db_path(db_path)
+
+        if getattr(active_service.model_router, "_transport", None) is None:
+            provider_status = await active_service.get_provider_status()
+            ollama_diag = diagnose_ollama_readiness(provider_status)
+            if ollama_diag.status == "ready":
+                _STARTUP_LOGGER.info(ollama_diag.message)
+            else:
+                _STARTUP_LOGGER.warning(ollama_diag.message)
+
         try:
             yield
         finally:
