@@ -38,6 +38,8 @@ DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
 DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "qwen3.5:9b"
+_CLOUD_PROVIDERS: frozenset[str] = frozenset({"openrouter", "groq", "gemini"})
+_KNOWN_PROVIDERS: frozenset[str] = _CLOUD_PROVIDERS | frozenset({"ollama"})
 
 
 class PaidEndpointForbiddenError(ValueError):
@@ -194,12 +196,6 @@ class ModelRouterConfig:
     @classmethod
     def from_env(cls) -> "ModelRouterConfig":
         """Build a router configuration from process environment variables."""
-        gemini_enabled_env = os.getenv("VIRTUAL_SOCIETY_ENABLE_GEMINI_FREE")
-        enable_gemini_free = (
-            True
-            if gemini_enabled_env is None
-            else gemini_enabled_env.strip().lower() not in {"0", "false", "no", "off"}
-        )
         return cls(
             openrouter_api_key=_env_value("OPENROUTER_API_KEY"),
             openrouter_model=_env_value("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL,
@@ -207,7 +203,7 @@ class ModelRouterConfig:
             groq_model=_env_value("GROQ_MODEL") or DEFAULT_GROQ_MODEL,
             gemini_api_key=_env_value("GEMINI_API_KEY"),
             gemini_model=_env_value("GEMINI_FREE_MODEL") or DEFAULT_GEMINI_MODEL,
-            enable_gemini_free=enable_gemini_free,
+            enable_gemini_free=_env_truthy("VIRTUAL_SOCIETY_ENABLE_GEMINI_FREE", default=True),
             allow_cloud_private=_env_truthy("VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE", default=False),
             ollama_base_url=(_env_value("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_BASE_URL).rstrip("/"),
             ollama_model=_env_value("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL,
@@ -235,59 +231,100 @@ class ModelRouter:
             return httpx.AsyncClient(transport=self._transport, timeout=timeout_seconds)
         return httpx.AsyncClient(timeout=timeout_seconds)
 
+    def _is_cloud_allowed(self, visibility: str) -> bool:
+        """Allow cloud inference only for public visibility or explicit private opt-in."""
+        if visibility == "public":
+            return True
+        if visibility == "private":
+            return self._config.allow_cloud_private is True
+        return False
+
+    def _assert_cloud_allowed(self, request: ModelCallRequest, provider: str) -> None:
+        """Fail closed whenever a private/non-public request targets a cloud provider."""
+        if not self._is_cloud_allowed(request.visibility):
+            raise PaidEndpointForbiddenError(
+                f"Cloud provider '{provider}' cannot be used for private discussions "
+                "unless VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true."
+            )
+
     def _configured_cloud_candidates(
         self,
         visibility: Literal["public", "private"],
     ) -> list[tuple[str, str]]:
+        if not self._is_cloud_allowed(visibility):
+            return []
+
         candidates: list[tuple[str, str]] = []
-        if self._config.openrouter_api_key:
+        if self._config.openrouter_api_key and self._config.openrouter_api_key.strip():
             validate_zero_cost_target("openrouter", self._config.openrouter_model)
             candidates.append(("openrouter", self._config.openrouter_model))
-        if self._config.groq_api_key:
+        if self._config.groq_api_key and self._config.groq_api_key.strip():
             validate_zero_cost_target("groq", self._config.groq_model)
             candidates.append(("groq", self._config.groq_model))
-        if self._config.gemini_api_key and self._config.enable_gemini_free:
-            if visibility != "private" or self._config.allow_cloud_private:
-                validate_zero_cost_target("gemini", self._config.gemini_model)
-                candidates.append(("gemini", self._config.gemini_model))
+        if (
+            self._config.gemini_api_key
+            and self._config.gemini_api_key.strip()
+            and self._config.enable_gemini_free is True
+        ):
+            validate_zero_cost_target("gemini", self._config.gemini_model)
+            candidates.append(("gemini", self._config.gemini_model))
         return candidates
 
     def _validate_explicit_preference(self, request: ModelCallRequest) -> None:
         if request.preferred_provider is not None:
             provider = request.preferred_provider.strip().lower()
-            if provider not in {"openrouter", "groq", "gemini", "ollama"}:
+            if provider not in _KNOWN_PROVIDERS:
                 raise PaidEndpointForbiddenError(
                     f"Paid or unknown provider '{request.preferred_provider}' is forbidden."
                 )
-            if provider == "gemini" and request.visibility == "private":
-                if not self._config.allow_cloud_private:
-                    raise PaidEndpointForbiddenError(
-                        "Gemini free tier cannot be explicitly targeted for private discussions "
-                        "unless VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true."
-                    )
+            if provider in _CLOUD_PROVIDERS:
+                self._assert_cloud_allowed(request, provider)
             if request.preferred_model is not None:
                 validate_zero_cost_target(provider, request.preferred_model)
         elif request.preferred_model is not None:
             model = request.preferred_model.strip()
             lowered = model.lower()
+            if model == self._config.ollama_model:
+                return
             if (
                 lowered.endswith(":free")
                 or model in FREE_GROQ_MODELS
                 or model in FREE_GEMINI_MODELS
-                or model == self._config.ollama_model
             ):
+                self._assert_cloud_allowed(request, "cloud")
                 return
             raise PaidEndpointForbiddenError(
                 f"Requested model '{model}' is not an authorized zero-cost model."
             )
+
+    async def _call_cloud_provider(
+        self,
+        provider: str,
+        request: ModelCallRequest,
+        model: str,
+    ) -> ProviderCallResult:
+        """Central cloud dispatch gate enforcing zero-cost and private-mode invariants."""
+        validate_zero_cost_target(provider, model)
+        self._assert_cloud_allowed(request, provider)
+        if provider == "openrouter":
+            return await self._call_openrouter(request, model)
+        if provider == "groq":
+            return await self._call_groq(request, model)
+        if provider == "gemini":
+            return await self._call_gemini(request, model)
+        raise PaidEndpointForbiddenError(f"Provider '{provider}' is not an authorized provider.")
 
     async def generate(self, request: ModelCallRequest) -> ProviderCallResult:
         """Route a request across free cloud providers and fall back to local Ollama."""
         self._validate_explicit_preference(request)
 
         candidates = self._configured_cloud_candidates(request.visibility)
-        if request.preferred_provider is not None:
-            pref = request.preferred_provider.strip().lower()
+        pref = (
+            request.preferred_provider.strip().lower()
+            if request.preferred_provider is not None
+            else None
+        )
+        if pref is not None:
             if pref == "ollama":
                 candidates = []
             else:
@@ -297,29 +334,23 @@ class ModelRouter:
 
         errors: list[str] = []
         for provider, model in candidates:
-            validate_zero_cost_target(provider, model)
             try:
-                if provider == "openrouter":
-                    return await self._call_openrouter(request, model)
-                if provider == "groq":
-                    return await self._call_groq(request, model)
-                if provider == "gemini":
-                    return await self._call_gemini(request, model)
+                return await self._call_cloud_provider(provider, request, model)
             except PaidEndpointForbiddenError:
                 raise
-            except (httpx.HTTPError, ValueError, KeyError) as exc:
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError) as exc:
                 errors.append(f"{provider}: {type(exc).__name__}")
                 continue
 
         # Local Ollama fallback (always allowed for both public and private discussions).
         ollama_model = (
             request.preferred_model
-            if request.preferred_provider == "ollama" and request.preferred_model
+            if pref == "ollama" and request.preferred_model
             else self._config.ollama_model
         )
         try:
             return await self._call_ollama(request, ollama_model)
-        except (httpx.HTTPError, ValueError, KeyError) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError) as exc:
             errors.append(f"ollama: {type(exc).__name__}")
 
         summary = "; ".join(errors) if errors else "no models configured"
@@ -419,10 +450,6 @@ class ModelRouter:
     async def _call_gemini(self, request: ModelCallRequest, model: str) -> ProviderCallResult:
         validate_zero_cost_target("gemini", model)
         assert self._config.gemini_api_key is not None
-        if request.visibility == "private" and not self._config.allow_cloud_private:
-            raise PaidEndpointForbiddenError(
-                "Gemini free tier is forbidden for private visibility."
-            )
 
         system_parts = [m.content for m in request.messages if m.role == "system"]
         contents = [

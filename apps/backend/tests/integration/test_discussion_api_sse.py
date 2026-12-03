@@ -5,12 +5,15 @@ import json
 import time
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
 from virtual_society.api.main import create_app
 from virtual_society.cognition.population import AVAILABLE_HANDLES
 from virtual_society.gateway.router import (
     ModelCallRequest,
+    ModelRouter,
+    ModelRouterConfig,
     ModelUnavailableError,
     ProviderCallResult,
     ProviderStatusSnapshot,
@@ -562,3 +565,110 @@ def test_recent_public_discussions_filtering_counts_sorting_and_isolation() -> N
         assert len(history_items) == 7
         assert priv_id in history_ids
         assert all(pid in history_ids for pid in public_ids)
+
+
+def test_private_discussion_end_to_end_never_contacts_cloud_adapters() -> None:
+    """Private discussions with real ModelRouter send zero HTTP requests to cloud providers."""
+    called_urls: list[str] = []
+    ollama_available = True
+    reply_counter = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal reply_counter
+        url = str(request.url)
+        called_urls.append(url)
+        if not url.endswith("/api/chat"):
+            raise AssertionError(f"Private discussion contacted forbidden cloud URL: {url}")
+        if not ollama_available:
+            return httpx.Response(503, json={"error": "ollama offline"})
+        reply_counter += 1
+        body = json.loads(request.content.decode("utf-8"))
+        if "format" in body:
+            return httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "should_respond": True,
+                                "reply": f"Local follow-up #{reply_counter} on private topic.",
+                            }
+                        )
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"message": {"content": f"Local private perspective #{reply_counter} from Maya."}},
+        )
+
+    router = ModelRouter(
+        ModelRouterConfig(
+            openrouter_api_key="or-secret",
+            groq_api_key="groq-secret",
+            gemini_api_key="gem-secret",
+            enable_gemini_free=True,
+            allow_cloud_private=False,
+            ollama_model="qwen3.5:9b",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+    repo = SQLiteSocietyRepository(":memory:")
+    service = DiscussionService(repository=repo, model_router=router, research_enabled=False)
+    app = create_app(discussion_service=service)
+
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "private-owner"},
+            json={
+                "question": "@maya_builds Keep this architecture brainstorm private.",
+                "visibility": "private",
+            },
+        )
+        assert created.status_code == 201
+        discussion_id = created.json()["id"]
+
+        done = _wait_for_status(
+            client,
+            discussion_id,
+            viewer_id="private-owner",
+            targets={"completed"},
+        )
+        assert len(done["messages"]) >= 2
+
+        followup = client.post(
+            f"/api/v1/discussions/{discussion_id}/comments",
+            headers={"X-Viewer-Id": "private-owner"},
+            json={"content": "@maya_builds What about local backups?"},
+        )
+        assert followup.status_code == 201
+
+        _wait_for_status(
+            client,
+            discussion_id,
+            viewer_id="private-owner",
+            targets={"completed"},
+        )
+        assert called_urls
+        assert all(url == "http://127.0.0.1:11434/api/chat" for url in called_urls)
+
+        called_urls.clear()
+        ollama_available = False
+        paused_create = client.post(
+            "/api/v1/discussions",
+            headers={"X-Viewer-Id": "private-owner"},
+            json={
+                "question": "@maya_builds Second private prompt when Ollama is down.",
+                "visibility": "private",
+            },
+        )
+        assert paused_create.status_code == 201
+        paused = _wait_for_status(
+            client,
+            paused_create.json()["id"],
+            viewer_id="private-owner",
+            targets={"paused_no_model"},
+        )
+        assert paused["status"] == "paused_no_model"
+        assert all(url == "http://127.0.0.1:11434/api/chat" for url in called_urls)

@@ -6,9 +6,9 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 
 ## Milestone A: Reliability and Privacy (+ CI Frontend Tests)
 
-- [ ] Task: Enforce private-mode local-only routing in `ModelRouter`
-  - [ ] Add unit tests in `apps/backend/tests/unit/gateway/test_router_and_prompts.py` verifying `openrouter`, `groq`, and `gemini` are skipped for `visibility="private"` unless `VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true`.
-  - [ ] Update `_configured_cloud_candidates` and `_validate_explicit_preference` in `apps/backend/src/virtual_society/gateway/router.py` to enforce the private-mode boundary uniformly across all cloud providers.
+- [x] Task: Enforce private-mode local-only routing in `ModelRouter`
+  - [x] Add unit tests in `apps/backend/tests/unit/gateway/test_router_and_prompts.py` verifying `openrouter`, `groq`, and `gemini` are skipped for `visibility="private"` unless `VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true`.
+  - [x] Update `_configured_cloud_candidates` and `_validate_explicit_preference` in `apps/backend/src/virtual_society/gateway/router.py` to enforce the private-mode boundary uniformly across all cloud providers.
 - [ ] Task: Reconcile stale `running` discussions on backend startup
   - [ ] Add integration test verifying `DiscussionService` startup reconciles orphaned `running` SQLite rows to `paused_no_model` with a clear notice and non-hanging `subscribe_events()`.
   - [ ] Implement startup reconciliation in `SQLiteSocietyRepository` / `DiscussionService` (`repository.py`, `discussion.py`, `api/main.py` lifespan).

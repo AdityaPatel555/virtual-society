@@ -462,3 +462,319 @@ def test_v4_clean_comment_text_strips_self_you_prefix_and_prompt_priority_order(
         clean_comment_text("@maya_builds what do you think?", author_handle="kenji_oss")
         == "@maya_builds what do you think?"
     )
+
+
+def _all_cloud_config(*, allow_cloud_private: bool = False) -> ModelRouterConfig:
+    return ModelRouterConfig(
+        openrouter_api_key="or-secret-key",
+        openrouter_model="meta-llama/llama-3.3-70b-instruct:free",
+        groq_api_key="groq-secret-key",
+        groq_model="llama-3.1-8b-instant",
+        gemini_api_key="gemini-secret-key",
+        gemini_model="gemini-2.0-flash",
+        enable_gemini_free=True,
+        allow_cloud_private=allow_cloud_private,
+        ollama_model="qwen3.5:9b",
+    )
+
+
+@pytest.mark.anyio
+async def test_private_routes_exclusively_to_local_ollama_even_with_all_cloud_keys() -> None:
+    """Private visibility with override disabled skips all cloud providers and hits Ollama only."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        called_urls.append(url)
+        if url.endswith("/api/chat"):
+            return httpx.Response(
+                200,
+                json={"message": {"content": "Private local Ollama reply."}},
+            )
+        raise AssertionError(f"Unexpected non-Ollama HTTP request: {url}")
+
+    router = ModelRouter(
+        _all_cloud_config(allow_cloud_private=False),
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert router._configured_cloud_candidates("private") == []
+
+    res = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Private journal entry"),),
+            visibility="private",
+        )
+    )
+    assert res.provider == "ollama"
+    assert res.model == "qwen3.5:9b"
+    assert len(called_urls) == 1
+    assert called_urls[0] == "http://127.0.0.1:11434/api/chat"
+
+
+@pytest.mark.anyio
+async def test_private_fails_honestly_without_cloud_calls_when_ollama_unavailable() -> None:
+    """When Ollama is unavailable for a private discussion, raise without touching cloud."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        called_urls.append(url)
+        if url.endswith("/api/chat"):
+            raise httpx.ConnectError("connection refused", request=request)
+        raise AssertionError(f"Cloud HTTP request must not occur for private visibility: {url}")
+
+    router = ModelRouter(
+        _all_cloud_config(allow_cloud_private=False),
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(ModelUnavailableError):
+        await router.generate(
+            ModelCallRequest(
+                messages=(ChatMessage(role="user", content="Private reflection"),),
+                visibility="private",
+            )
+        )
+
+    assert called_urls == ["http://127.0.0.1:11434/api/chat"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("preferred_provider", "preferred_model"),
+    [
+        ("openrouter", None),
+        (" OpenRouter ", "meta-llama/llama-3.3-70b-instruct:free"),
+        ("groq", None),
+        ("GROQ", "llama-3.1-8b-instant"),
+        ("gemini", None),
+        ("gemini", "gemini-2.0-flash"),
+        (None, "meta-llama/llama-3.3-70b-instruct:free"),
+        (None, "llama-3.1-8b-instant"),
+        (None, "gemini-2.0-flash"),
+    ],
+)
+async def test_private_rejects_explicit_cloud_preferences_without_network_requests(
+    preferred_provider: str | None,
+    preferred_model: str | None,
+) -> None:
+    """Explicit cloud provider or cloud model preference on private visibility fails closed."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called_urls.append(str(request.url))
+        return httpx.Response(500)
+
+    router = ModelRouter(
+        _all_cloud_config(allow_cloud_private=False),
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(PaidEndpointForbiddenError):
+        await router.generate(
+            ModelCallRequest(
+                messages=(ChatMessage(role="user", content="Secret prompt"),),
+                visibility="private",
+                preferred_provider=preferred_provider,
+                preferred_model=preferred_model,
+            )
+        )
+
+    assert called_urls == []
+
+
+@pytest.mark.anyio
+async def test_private_allows_cloud_providers_only_when_override_explicitly_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE=true enables configured zero-cost cloud routing."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        called_urls.append(url)
+        if "openrouter.ai" in url:
+            return httpx.Response(503, json={"error": "unavailable"})
+        if "api.groq.com" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "Groq opted-in private reply."}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 6},
+                },
+            )
+        return httpx.Response(404)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-secret")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-secret")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-secret")
+    monkeypatch.setenv("VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE", "true")
+
+    cfg = ModelRouterConfig.from_env()
+    assert cfg.allow_cloud_private is True
+
+    router = ModelRouter(cfg, transport=httpx.MockTransport(handler))
+    res = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Opted-in private prompt"),),
+            visibility="private",
+        )
+    )
+    assert res.provider == "groq"
+    assert res.cost_usd == 0.0
+    assert any("openrouter.ai" in u for u in called_urls)
+    assert any("api.groq.com" in u for u in called_urls)
+
+
+@pytest.mark.anyio
+async def test_public_preserves_cloud_selection_and_fallback_chain() -> None:
+    """Public discussions continue using configured cloud candidates and fallback to Ollama."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        called_urls.append(url)
+        if "openrouter.ai" in url:
+            return httpx.Response(429, json={"error": "rate_limit"})
+        if "api.groq.com" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "Public Groq reply."}}],
+                    "usage": {"prompt_tokens": 20, "completion_tokens": 8},
+                },
+            )
+        return httpx.Response(404)
+
+    router = ModelRouter(
+        _all_cloud_config(allow_cloud_private=False),
+        transport=httpx.MockTransport(handler),
+    )
+    res = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Public question"),),
+            visibility="public",
+        )
+    )
+    assert res.provider == "groq"
+    assert len(called_urls) == 2
+    assert "openrouter.ai" in called_urls[0]
+    assert "api.groq.com" in called_urls[1]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "raw_override",
+    [None, "", "   ", "0", "false", "no", "off", "maybe", "true_ish", "2", "enable"],
+)
+async def test_missing_or_malformed_env_values_fail_closed_for_private_cloud(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_override: str | None,
+) -> None:
+    """Missing or malformed override/flag env values fail closed for cloud private routing."""
+    if raw_override is None:
+        monkeypatch.delenv("VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE", raising=False)
+    else:
+        monkeypatch.setenv("VIRTUAL_SOCIETY_ALLOW_CLOUD_PRIVATE", raw_override)
+    monkeypatch.setenv("VIRTUAL_SOCIETY_ENABLE_GEMINI_FREE", "not-a-bool")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-secret")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-secret")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-secret")
+
+    cfg = ModelRouterConfig.from_env()
+    assert cfg.allow_cloud_private is False
+    assert cfg.enable_gemini_free is False
+
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called_urls.append(str(request.url))
+        return httpx.Response(200, json={"message": {"content": "Local only."}})
+
+    router = ModelRouter(cfg, transport=httpx.MockTransport(handler))
+    res = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Private"),),
+            visibility="private",
+        )
+    )
+    assert res.provider == "ollama"
+    assert called_urls == ["http://127.0.0.1:11434/api/chat"]
+
+
+@pytest.mark.anyio
+async def test_malformed_visibility_and_non_bool_override_fail_closed() -> None:
+    """Malformed runtime visibility or non-boolean config overrides cannot reach cloud."""
+    called_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called_urls.append(str(request.url))
+        return httpx.Response(200, json={"message": {"content": "Local fallback."}})
+
+    bad_cfg = _all_cloud_config(allow_cloud_private=False)
+    bad_cfg.allow_cloud_private = "false"  # type: ignore[assignment]
+    router = ModelRouter(bad_cfg, transport=httpx.MockTransport(handler))
+
+    res_priv = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Secret"),),
+            visibility="private",
+        )
+    )
+    assert res_priv.provider == "ollama"
+
+    res_bad_vis = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Secret"),),
+            visibility="PRIVATE",  # type: ignore[arg-type]
+        )
+    )
+    assert res_bad_vis.provider == "ollama"
+    assert called_urls == [
+        "http://127.0.0.1:11434/api/chat",
+        "http://127.0.0.1:11434/api/chat",
+    ]
+
+
+@pytest.mark.anyio
+async def test_private_retries_and_fallback_never_bypass_privacy_boundary() -> None:
+    """Repeated retries and Ollama transient failures never fall back to cloud adapters."""
+    called_urls: list[str] = []
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        url = str(request.url)
+        called_urls.append(url)
+        if not url.endswith("/api/chat"):
+            raise AssertionError(f"Cloud URL contacted on private retry/fallback: {url}")
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503, json={"error": "ollama warming up"})
+        return httpx.Response(200, json={"message": {"content": "Recovered local reply."}})
+
+    router = ModelRouter(
+        _all_cloud_config(allow_cloud_private=False),
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(ModelUnavailableError):
+        await router.generate(
+            ModelCallRequest(
+                messages=(ChatMessage(role="user", content="Private turn 1"),),
+                visibility="private",
+            )
+        )
+
+    retry_res = await router.generate(
+        ModelCallRequest(
+            messages=(ChatMessage(role="user", content="Private turn 1 retry"),),
+            visibility="private",
+        )
+    )
+    assert retry_res.provider == "ollama"
+    assert called_urls == [
+        "http://127.0.0.1:11434/api/chat",
+        "http://127.0.0.1:11434/api/chat",
+    ]
