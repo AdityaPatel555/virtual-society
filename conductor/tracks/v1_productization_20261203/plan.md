@@ -34,9 +34,9 @@ Follows TDD and verification gates from [workflow.md](../../workflow.md): write/
 - [x] Task: Expose inhabitant roster & profiles API and UI
   - [x] Add backend test for `GET /api/v1/inhabitants` returning the 10 public inhabitant profiles (no internal prompt leakage).
   - [x] Implement `GET /api/v1/inhabitants` in `discussions.py` and a restrained roster drawer/modal accessible from `HomePage.tsx`.
-- [ ] Task: Add `@mention` autocomplete to `HomePage.tsx`
-  - [ ] Extract shared mention-autocomplete helper/hook from `DiscussionPage.tsx` and add unit tests.
-  - [ ] Integrate `@mention` autocomplete into `HomePage.tsx` composer.
+- [x] Task: Add `@mention` autocomplete to `HomePage.tsx`
+  - [x] Extract shared mention-autocomplete helper/hook from `DiscussionPage.tsx` and add unit tests.
+  - [x] Integrate `@mention` autocomplete into `HomePage.tsx` composer.
 - [ ] Task: Implement discussion deletion and history management
   - [ ] Add backend integration tests for `DELETE /api/v1/discussions/{id}` (owner success, 403 non-owner, 404 missing, active task cancellation).
   - [ ] Implement `delete_discussion` in `repository.py`, `discussion.py`, `discussions.py`, `api.ts`, and confirmed delete action in `HistoryDrawer.tsx`.

@@ -8,3 +8,16 @@ export const PUBLIC_VISIBILITY_NOTICE =
 
 export const PRIVATE_VISIBILITY_NOTICE =
   "Private discussions remain visible only to you and never alter shared society memories or beliefs.";
+
+export const CANONICAL_INHABITANT_HANDLES = [
+  "maya_builds",
+  "hlindqvist_cs",
+  "tessa_k_ops",
+  "devon_sophomore",
+  "amara_a11y",
+  "kenji_oss",
+  "nadia_edresearch",
+  "carlos_mendez",
+  "priya_recruits",
+  "hannah_qa_lead",
+] as const;

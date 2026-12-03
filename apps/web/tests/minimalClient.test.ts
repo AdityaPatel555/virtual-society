@@ -33,6 +33,7 @@ import {
   type DiscussionStreamState,
   type StreamConnectionState,
 } from "../src/lib/discussionState.ts";
+import { CANONICAL_INHABITANT_HANDLES } from "../src/lib/constants.ts";
 import {
   applyMentionSuggestion,
   filterHandles,
@@ -41,6 +42,14 @@ import {
   formatRelativeTime,
   formatVisibilityLabel,
 } from "../src/lib/format.ts";
+import {
+  DEFAULT_MAX_MENTION_SUGGESTIONS,
+  INITIAL_MENTION_STATE,
+  getMentionSuggestions,
+  moveMentionActiveIndex,
+  selectMentionFromState,
+  syncMentionState,
+} from "../src/lib/mentions.ts";
 import type { DiscussionDetail, DiscussionMessage } from "../src/lib/types.ts";
 import { getOrCreateViewerId, VIEWER_ID_STORAGE_KEY } from "../src/lib/viewer.ts";
 
@@ -621,5 +630,91 @@ describe("A4 truthful status handling and SSE connection recovery", () => {
     // Late events after dispose() are ignored.
     source3.emitEvent("status", { status: "failed" }, "99");
     assert.equal(currentState?.discussion.status, "running");
+  });
+});
+
+describe("shared mention autocomplete helpers", () => {
+  it("provides the 10 unique canonical inhabitant handles as fallback", () => {
+    assert.equal(CANONICAL_INHABITANT_HANDLES.length, 10);
+    assert.equal(new Set(CANONICAL_INHABITANT_HANDLES).size, 10);
+    assert.ok(CANONICAL_INHABITANT_HANDLES.includes("maya_builds"));
+    assert.ok(CANONICAL_INHABITANT_HANDLES.includes("kenji_oss"));
+  });
+
+  it("ranks prefix matches ahead of substring matches case-insensitively", () => {
+    const ranked = filterHandles(["alex_maya", "maya_builds", "omaya"], "MAYA");
+    assert.deepEqual(ranked, ["maya_builds", "alex_maya", "omaya"]);
+  });
+
+  it("tracks cursor-aware mention queries including multiple mentions", () => {
+    const firstState = syncMentionState("Ask @ma", 7);
+    assert.deepEqual(firstState, {
+      match: { query: "ma", start: 4, end: 7 },
+      activeIndex: 0,
+    });
+    assert.deepEqual(
+      getMentionSuggestions(CANONICAL_INHABITANT_HANDLES, firstState.match),
+      ["maya_builds", "amara_a11y"],
+    );
+
+    const textWithSecond = "Ask @maya_builds and @ken about tradeoffs";
+    const secondCursor = "Ask @maya_builds and @ken".length;
+    const secondState = syncMentionState(textWithSecond, secondCursor);
+    assert.deepEqual(secondState.match, {
+      query: "ken",
+      start: 21,
+      end: 25,
+    });
+    assert.deepEqual(
+      getMentionSuggestions(CANONICAL_INHABITANT_HANDLES, secondState.match),
+      ["kenji_oss"],
+    );
+
+    // Caps suggestion list cleanly at DEFAULT_MAX_MENTION_SUGGESTIONS (6).
+    const openState = syncMentionState("@", 1);
+    assert.equal(
+      getMentionSuggestions(CANONICAL_INHABITANT_HANDLES, openState.match).length,
+      DEFAULT_MAX_MENTION_SUGGESTIONS,
+    );
+  });
+
+  it("ignores non-mention tokens, punctuation boundaries, and null cursor", () => {
+    assert.deepEqual(syncMentionState("Email test@example.com", 22), INITIAL_MENTION_STATE);
+    assert.deepEqual(syncMentionState("Path foo/@bar", 13), INITIAL_MENTION_STATE);
+    assert.deepEqual(syncMentionState("Double @@maya", 13), INITIAL_MENTION_STATE);
+    assert.deepEqual(syncMentionState("Done @maya ", 11), INITIAL_MENTION_STATE);
+    assert.deepEqual(syncMentionState("Punct @maya.", 12), INITIAL_MENTION_STATE);
+    assert.deepEqual(syncMentionState("Ask @maya", null), INITIAL_MENTION_STATE);
+  });
+
+  it("navigates active index with wrap-around up and down", () => {
+    assert.equal(moveMentionActiveIndex(0, 0, "down"), 0);
+    assert.equal(moveMentionActiveIndex(0, 3, "down"), 1);
+    assert.equal(moveMentionActiveIndex(2, 3, "down"), 0);
+    assert.equal(moveMentionActiveIndex(0, 3, "up"), 2);
+    assert.equal(moveMentionActiveIndex(2, 3, "up"), 1);
+  });
+
+  it("inserts selected handle mid-string and at end without corrupting text", () => {
+    const midText = "Compare @maya and @ken later";
+    const midCursor = "Compare @maya".length;
+    const midState = syncMentionState(midText, midCursor);
+    const midResult = selectMentionFromState(midText, midState, "maya_builds");
+    assert.deepEqual(midResult, {
+      nextText: "Compare @maya_builds and @ken later",
+      nextCursorPos: "Compare @maya_builds".length,
+      nextState: INITIAL_MENTION_STATE,
+    });
+
+    const endText = "Hello @ken";
+    const endState = syncMentionState(endText, endText.length);
+    const endResult = selectMentionFromState(endText, endState, "kenji_oss");
+    assert.deepEqual(endResult, {
+      nextText: "Hello @kenji_oss ",
+      nextCursorPos: "Hello @kenji_oss ".length,
+      nextState: INITIAL_MENTION_STATE,
+    });
+
+    assert.equal(selectMentionFromState("Hello", INITIAL_MENTION_STATE, "maya_builds"), null);
   });
 });

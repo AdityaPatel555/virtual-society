@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { IconHistory, IconSend, IconStop } from "../components/Icons";
+import { MentionSuggestionsList } from "../components/MentionSuggestionsList";
 import {
   ApiError,
   getDiscussion,
@@ -25,14 +26,11 @@ import {
   type StreamConnectionState,
 } from "../lib/discussionState";
 import {
-  applyMentionSuggestion,
-  filterHandles,
-  findMentionQuery,
   formatAuthorHandle,
   formatRelativeTime,
   formatVisibilityLabel,
-  type MentionMatch,
 } from "../lib/format";
+import { useMentionAutocomplete } from "../lib/useMentionAutocomplete";
 import type { DiscussionMessage } from "../lib/types";
 
 interface DiscussionPageProps {
@@ -153,8 +151,6 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
     INITIAL_CONNECTION_STATE,
   );
 
-  const [mentionMatch, setMentionMatch] = useState<MentionMatch | null>(null);
-  const [mentionIndex, setMentionIndex] = useState(0);
   const [, setClockTick] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -273,53 +269,31 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
   }, [visibleCommentCount, typingHandles.length]);
 
   const knownHandles = useMemo(() => extractKnownHandles(discussion), [discussion]);
-  const mentionSuggestions = useMemo(() => {
-    if (!mentionMatch) {
-      return [];
-    }
-    return filterHandles(knownHandles, mentionMatch.query).slice(0, 6);
-  }, [knownHandles, mentionMatch]);
 
-  function resizeComposer(element: HTMLTextAreaElement) {
+  const resizeComposer = useCallback((element: HTMLTextAreaElement) => {
     element.style.height = "auto";
     const maxHeight = 160;
     element.style.height = `${Math.min(element.scrollHeight, maxHeight)}px`;
     element.style.overflowY = element.scrollHeight > maxHeight ? "auto" : "hidden";
-  }
+  }, []);
 
-  function updateDraftAndMentions(nextValue: string, cursorPos: number | null) {
-    setDraft(nextValue);
-    if (composerError && nextValue.trim()) {
-      setComposerError(null);
-    }
-    const match =
-      cursorPos === null ? null : findMentionQuery(nextValue, cursorPos);
-    setMentionMatch(match);
-    setMentionIndex(0);
-  }
-
-  function chooseMention(handle: string) {
-    if (!mentionMatch) {
-      return;
-    }
-    const { nextText, nextCursorPos } = applyMentionSuggestion(
-      draft,
-      mentionMatch,
-      handle,
-    );
-    setDraft(nextText);
-    setMentionMatch(null);
-    setMentionIndex(0);
-    window.requestAnimationFrame(() => {
-      const element = textareaRef.current;
-      if (!element) {
-        return;
+  const handleDraftValueChange = useCallback(
+    (nextValue: string) => {
+      setDraft(nextValue);
+      if (composerError && nextValue.trim()) {
+        setComposerError(null);
       }
-      element.focus();
-      element.setSelectionRange(nextCursorPos, nextCursorPos);
-      resizeComposer(element);
-    });
-  }
+    },
+    [composerError],
+  );
+
+  const mention = useMentionAutocomplete({
+    value: draft,
+    onChangeValue: handleDraftValueChange,
+    handles: knownHandles,
+    textareaRef,
+    onResize: resizeComposer,
+  });
 
   function handleToggleCollapse(messageId: string) {
     setCollapsedIds((current) => ({
@@ -354,7 +328,7 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
     const targetId = replyTarget?.id ?? null;
     setComposerError(null);
     setIsSending(true);
-    setMentionMatch(null);
+    mention.dismiss();
 
     try {
       const created = await postComment(discussion.id, trimmed, targetId);
@@ -596,36 +570,12 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
       {discussion ? (
         <div className="fixed inset-x-0 bottom-0 z-10 bg-bg-primary pb-4 pt-2">
           <div className="relative mx-auto w-full max-w-[760px] px-4">
-            {mentionSuggestions.length > 0 ? (
-              <div
-                role="listbox"
-                aria-label="Mention suggestions"
-                className="mb-2 overflow-hidden rounded-xl border border-border-subtle bg-surface p-1"
-              >
-                {mentionSuggestions.map((handle, index) => {
-                  const active = index === mentionIndex;
-                  return (
-                    <button
-                      key={handle}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        chooseMention(handle);
-                      }}
-                      className={`block w-full rounded-lg px-3 py-1.5 text-left text-xs transition-colors ${
-                        active
-                          ? "bg-surface-elevated text-text-primary"
-                          : "text-text-secondary hover:bg-surface-elevated hover:text-text-primary"
-                      }`}
-                    >
-                      {formatAuthorHandle(handle)}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+            <MentionSuggestionsList
+              suggestions={mention.suggestions}
+              activeIndex={mention.activeIndex}
+              onSelect={mention.chooseMention}
+              className="mb-2"
+            />
 
             {replyTarget ? (
               <div
@@ -675,65 +625,24 @@ export function DiscussionPage({ discussionId }: DiscussionPageProps) {
                   value={draft}
                   onChange={(event) => {
                     resizeComposer(event.currentTarget);
-                    updateDraftAndMentions(
+                    mention.handleTextChange(
                       event.target.value,
                       event.currentTarget.selectionStart,
                     );
                   }}
                   onClick={(event) => {
-                    updateDraftAndMentions(
+                    mention.syncFromCursor(
                       event.currentTarget.value,
                       event.currentTarget.selectionStart,
                     );
                   }}
-                  onKeyUp={(event) => {
-                    if (
-                      event.key === "ArrowDown" ||
-                      event.key === "ArrowUp" ||
-                      event.key === "Enter" ||
-                      event.key === "Escape"
-                    ) {
+                  onBlur={() => mention.dismiss()}
+                  onKeyUp={mention.handleKeyUp}
+                  onKeyDown={(event) => {
+                    if (mention.handleKeyDown(event)) {
                       return;
                     }
-                    updateDraftAndMentions(
-                      event.currentTarget.value,
-                      event.currentTarget.selectionStart,
-                    );
-                  }}
-                  onKeyDown={(event) => {
-                    if (mentionSuggestions.length > 0) {
-                      if (event.key === "ArrowDown") {
-                        event.preventDefault();
-                        setMentionIndex((index) =>
-                          (index + 1) % mentionSuggestions.length,
-                        );
-                        return;
-                      }
-                      if (event.key === "ArrowUp") {
-                        event.preventDefault();
-                        setMentionIndex((index) =>
-                          (index - 1 + mentionSuggestions.length) %
-                          mentionSuggestions.length,
-                        );
-                        return;
-                      }
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        setMentionMatch(null);
-                        return;
-                      }
-                      if (
-                        (event.key === "Enter" || event.key === "Tab") &&
-                        !event.shiftKey
-                      ) {
-                        const chosen = mentionSuggestions[mentionIndex];
-                        if (chosen) {
-                          event.preventDefault();
-                          chooseMention(chosen);
-                          return;
-                        }
-                      }
-                    } else if (event.key === "Escape" && replyTarget) {
+                    if (event.key === "Escape" && replyTarget) {
                       event.preventDefault();
                       setReplyTarget(null);
                       return;

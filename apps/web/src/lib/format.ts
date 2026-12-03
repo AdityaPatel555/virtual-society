@@ -85,7 +85,17 @@ export function filterHandles(handles: readonly string[], query: string): string
   if (!normalized) {
     return [...handles];
   }
-  return handles.filter((handle) => handle.toLowerCase().includes(normalized));
+  const prefixMatches: string[] = [];
+  const substringMatches: string[] = [];
+  for (const handle of handles) {
+    const lower = handle.toLowerCase();
+    if (lower.startsWith(normalized)) {
+      prefixMatches.push(handle);
+    } else if (lower.includes(normalized)) {
+      substringMatches.push(handle);
+    }
+  }
+  return [...prefixMatches, ...substringMatches];
 }
 
 export function applyMentionSuggestion(

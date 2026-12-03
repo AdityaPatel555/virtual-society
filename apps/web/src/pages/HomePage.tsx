@@ -1,19 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { IconHistory } from "../components/Icons";
 import { InhabitantsDrawer } from "../components/InhabitantsDrawer";
+import { MentionSuggestionsList } from "../components/MentionSuggestionsList";
 import {
   createDiscussion,
   getProvidersStatus,
+  listInhabitants,
   listRecentPublicDiscussions,
 } from "../lib/api";
 import {
+  CANONICAL_INHABITANT_HANDLES,
   PRIVATE_VISIBILITY_NOTICE,
   PUBLIC_VISIBILITY_NOTICE,
 } from "../lib/constants";
 import { formatCommentCount, formatRelativeTime } from "../lib/format";
 import { deriveProviderReadiness } from "../lib/readiness";
+import { useMentionAutocomplete } from "../lib/useMentionAutocomplete";
 import type { DiscussionVisibility } from "../lib/types";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -141,14 +145,54 @@ export function HomePage() {
     isError: isProviderError,
   });
 
+  const { data: inhabitantsData } = useQuery({
+    queryKey: ["inhabitants"],
+    queryFn: listInhabitants,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const inhabitantHandles = useMemo(
+    () =>
+      inhabitantsData?.items.map((item) => item.handle) ??
+      CANONICAL_INHABITANT_HANDLES,
+    [inhabitantsData],
+  );
+
+  const displayNamesByHandle = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const item of inhabitantsData?.items ?? []) {
+      map[item.handle] = item.display_name;
+    }
+    return map;
+  }, [inhabitantsData]);
+
   const recentDiscussions = (recentData?.items ?? []).slice(0, RECENT_LIMIT);
 
-  function resizeTextarea(element: HTMLTextAreaElement) {
+  const resizeTextarea = useCallback((element: HTMLTextAreaElement) => {
     element.style.height = "auto";
     const maxHeight = 220;
     element.style.height = `${Math.min(element.scrollHeight, maxHeight)}px`;
     element.style.overflowY = element.scrollHeight > maxHeight ? "auto" : "hidden";
-  }
+  }, []);
+
+  const handleQuestionValueChange = useCallback(
+    (nextValue: string) => {
+      setQuestion(nextValue);
+      if (validationError && nextValue.trim()) {
+        setValidationError(null);
+      }
+    },
+    [validationError],
+  );
+
+  const mention = useMentionAutocomplete({
+    value: question,
+    onChangeValue: handleQuestionValueChange,
+    handles: inhabitantHandles,
+    textareaRef,
+    onResize: resizeTextarea,
+  });
 
   async function handleSubmit() {
     const trimmed = question.trim();
@@ -161,6 +205,7 @@ export function HomePage() {
       return;
     }
 
+    mention.dismiss();
     setValidationError(null);
     setSubmitError(null);
     setIsSubmitting(true);
@@ -268,13 +313,24 @@ export function HomePage() {
                 rows={2}
                 value={question}
                 onChange={(event) => {
-                  setQuestion(event.target.value);
                   resizeTextarea(event.currentTarget);
-                  if (validationError && event.target.value.trim()) {
-                    setValidationError(null);
-                  }
+                  mention.handleTextChange(
+                    event.target.value,
+                    event.currentTarget.selectionStart,
+                  );
                 }}
+                onClick={(event) => {
+                  mention.syncFromCursor(
+                    event.currentTarget.value,
+                    event.currentTarget.selectionStart,
+                  );
+                }}
+                onBlur={() => mention.dismiss()}
+                onKeyUp={mention.handleKeyUp}
                 onKeyDown={(event) => {
+                  if (mention.handleKeyDown(event)) {
+                    return;
+                  }
                   if (
                     event.key === "Enter" &&
                     !event.shiftKey &&
@@ -284,11 +340,19 @@ export function HomePage() {
                     void handleSubmit();
                   }
                 }}
-                placeholder="Start a conversation, share a question, or bring up an idea..."
+                placeholder="Start a conversation, share a question, or type @ to mention an inhabitant..."
                 disabled={isSubmitting}
                 className="min-h-[60px] w-full resize-none overflow-hidden bg-transparent text-[15px] leading-relaxed text-text-primary placeholder:text-text-muted focus:outline-none disabled:opacity-60"
               />
             </div>
+
+            <MentionSuggestionsList
+              suggestions={mention.suggestions}
+              activeIndex={mention.activeIndex}
+              onSelect={mention.chooseMention}
+              displayNamesByHandle={displayNamesByHandle}
+              className="mt-2"
+            />
 
             <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
